@@ -557,7 +557,7 @@ function prendiPosto(ordine) {
       if (ordine.length > 1) return prendiPosto(ordine.slice(1));
       cartello('La sala è al completo: siete già in due.'); setTimeout(() => prendiPosto(capo ? ['a', 'b'] : ['b']), 8000); return;
     }
-    if (e.type === 'peer-unavailable') return;
+    if (e.type === 'peer-unavailable') { if (posto === 'b') { clearTimeout(riprova); riprova = setTimeout(collega, 4000); } return; }
     if (e.type === 'browser-incompatible') return riga('Questo browser non può collegarsi: usa Safari su iPhone o Chrome su Android.');
   });
 }
@@ -566,7 +566,13 @@ function collega() {
   clearTimeout(riprova);
   if (posto !== 'b') return;
   if (!(filo && filo.open) && peer.open) { if (filo) filo.close(); apri(peer.connect(idPosto('a'), { reliable: true, serialization: 'json' })); }
-  riprova = setTimeout(collega, 4500);
+  riprova = setTimeout(collega, peer.open ? 20000 : 3000);   // su una rete lenta il collegamento ha bisogno di tempo
+}
+let avvisatoRete = 0;
+function avvisaRete() {
+  if (Date.now() - avvisatoRete < 60000) return;
+  avvisatoRete = Date.now();
+  riga('Vi siete trovati, ma la rete blocca il collegamento diretto. Mettetevi tutti e due sul Wi-Fi e riaprite la stanza.');
 }
 function apri(c) {
   if (filo && filo !== c) { const vecchio = filo; filo = null; vecchio.close(); }
@@ -579,6 +585,7 @@ function apri(c) {
     if (posto === 'b') ascolta(peer.call(idPosto('a'), mio || tracciaMuta()));
   };
   if (c.open) via(); else c.on('open', via);
+  setTimeout(() => { if (filo === c && !c.open && c.peerConnection && c.peerConnection.remoteDescription) avvisaRete(); }, 14000);
   c.on('data', (m) => { if (filo === c) arriva(m); });
   c.on('close', () => { if (filo === c) perso(); });
 }
