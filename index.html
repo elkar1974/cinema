@@ -87,6 +87,10 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border:0;border-radiu
 #scrivi .campo{border-radius:26px;flex:1}#scrivi .tasto{width:52px;height:52px;background:var(--crema);color:#3a0711}
 .tastiera #scrivi{padding-bottom:9px}
 #chiudiChat,.solo-orizz{display:none}
+/* con la tastiera aperta: film piu' piccolo; mentre si scrivono link e chiave si vedono solo le caselle */
+.tastiera:not(.orizz) #schermo{max-height:calc(var(--alto)*.36)}
+.compila #schermo,.compila .persone,.compila #scrivi,.compila #daFile,.compila #chat,.compila #cambiaFilm{display:none}
+.compila #sotto{padding-top:env(safe-area-inset-top)}
 .ospite .centro .tasto{display:none}.ospite #barra{pointer-events:none}
 .ospite #barra::-webkit-slider-thumb{opacity:0}.ospite #barra::-moz-range-thumb{opacity:0}
 .piccolo{color:var(--crema);text-decoration:underline;min-height:44px;padding:0;font-size:15px}
@@ -253,12 +257,21 @@ function disposizione() {
   if (!orizz && prima) { document.body.classList.remove('chat'); letti(); mostra(); }
   const vv = window.visualViewport, alto = vv ? vv.height : innerHeight;
   $('sala').style.setProperty('--alto', alto + 'px');
+  $('sala').style.top = (vv ? Math.max(0, vv.offsetTop) : 0) + 'px';   // iPhone sposta la pagina quando apre la tastiera: la sala la segue
   document.body.classList.toggle('tastiera', !!vv && innerHeight - vv.height > 120);
   scrollTo(0, 0);
 }
 addEventListener('resize', disposizione);
 if (screen.orientation) screen.orientation.addEventListener('change', () => setTimeout(disposizione, 60));
-if (window.visualViewport) visualViewport.addEventListener('resize', disposizione);
+if (window.visualViewport) for (const e of ['resize', 'scroll']) visualViewport.addEventListener(e, disposizione);
+let timerCompila = 0;
+for (const id of ['link', 'chiave']) {
+  $(id).addEventListener('focus', () => {
+    clearTimeout(timerCompila); document.body.classList.add('compila');
+    for (const ms of [50, 350, 700]) setTimeout(() => { if (document.activeElement === $(id)) $(id).scrollIntoView({ block: 'center' }); }, ms);
+  });
+  $(id).addEventListener('blur', () => { timerCompila = setTimeout(() => document.body.classList.remove('compila'), 350); });   // il tempo di toccare il pulsante
+}
 
 /* ---------- comandi che compaiono al tocco e spariscono da soli ---------- */
 let timerComandi = 0, trascino = false;
@@ -441,6 +454,7 @@ $('file').onchange = () => {
   carica();
 };
 $('usaLink').onclick = () => {
+  $('link').blur(); $('chiave').blur();
   const t = $('link').value.trim();
   if (/drive\.google\.com|docs\.google\.com|drive\.usercontent/.test(t)) {
     if (/\/folders\//.test(t)) return errore('Questo è il link di una cartella: serve quello del film.');
