@@ -89,10 +89,11 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border:0;border-radiu
 #chiudiChat,.solo-orizz{display:none}
 /* con la tastiera aperta: film piu' piccolo; mentre si scrivono link e chiave si vedono solo le caselle */
 .tastiera:not(.orizz) #schermo{max-height:calc(var(--alto)*.36)}
-.compila #schermo,.compila .persone,.compila #scrivi,.compila #daFile,.compila #chat,.compila #cambiaFilm{display:none}
+.compila #schermo,.compila .persone,.compila #scrivi,.compila #daFile,.compila #chat,.compila #cambiaFilm,.compila #passaggio{display:none}
 .compila #sotto{padding-top:env(safe-area-inset-top)}
 .ospite .centro .tasto{display:none}.ospite #barra{pointer-events:none}
 .ospite #barra::-webkit-slider-thumb{opacity:0}.ospite #barra::-moz-range-thumb{opacity:0}
+#passaggio{background:#3a1019;border-radius:14px;padding:12px 14px;margin:0 0 14px}#passaggio b{display:block;margin-bottom:9px}#passaggio div{height:10px;border-radius:5px;background:#0d0306;overflow:hidden}#passaggio i{display:block;height:100%;width:0;background:var(--crema);border-radius:5px;transition:width .3s}#passaggio .nota{margin:9px 0 0}
 .piccolo{color:var(--crema);text-decoration:underline;min-height:44px;padding:0;font-size:15px}
 
 /* --- telefono girato: solo il film --- */
@@ -163,12 +164,20 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border:0;border-radiu
       <button class="tasto" id="chiudiChat" aria-label="Chiudi la chat"><svg viewBox="0 0 24 24"><path d="M5.600 4.200 12 10.600l6.400-6.400 1.400 1.400L13.400 12l6.400 6.400-1.400 1.400L12 13.400l-6.400 6.400-1.400-1.400L10.600 12 4.200 5.600z"/></svg></button>
     </div>
     <div id="scorri">
+      <div id="passaggio" hidden><b></b><div><i></i></div><p class="nota">Restate tutti e due qui, con lo schermo acceso.</p></div>
       <button class="piccolo" id="cambiaFilm" hidden>Cambia film</button>
+      <button class="piccolo" id="elimina" hidden>Elimina il film da questo telefono</button>
       <div id="scegli">
         <h2 id="titoloScelta">Che film guardiamo?</h2>
         <p class="nota" id="notaScelta"></p>
         <div class="errore" id="erroreFilm" hidden></div>
-        <div id="daDrive">
+        <div id="daFile">
+          <p class="nota" id="notaFile">Scegli un video che hai sul telefono: la stanza lo manda da sola all'altra persona.</p>
+          <button class="pieno" id="prendiFile">Scegli il film dal telefono</button>
+          <input type="file" id="file" accept="video/*,.mp4,.m4v,.mov,.webm,.mkv" hidden>
+        </div>
+        <section id="daDrive">
+          <h3>Oppure da Google Drive</h3>
           <label class="nota" for="link">Link del film su Google Drive</label>
           <input class="campo" id="link" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="https://drive.google.com/file/d/…">
           <p class="nota">Su Drive il film va condiviso con "Chiunque abbia il link".</p>
@@ -176,14 +185,8 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border:0;border-radiu
             <label class="nota" for="chiave">Chiave di Google (si scrive una volta sola)</label>
             <input class="campo" id="chiave" autocapitalize="off" autocomplete="off" spellcheck="false">
           </div>
-          <button class="pieno" id="usaLink">Apri il film da Drive</button>
+          <button class="vuoto" id="usaLink">Apri il film da Drive</button>
           <button class="piccolo" id="cambiaChiave" hidden>Cambia la chiave di Google</button>
-        </div>
-        <section id="daFile">
-          <h3 id="titoloFile">Di riserva: il film scaricato</h3>
-          <p class="nota" id="notaFile">Se Drive fa i capricci, scaricatelo tutti e due sul telefono e sceglietelo qui.</p>
-          <button class="vuoto" id="prendiFile">Scegli il file dal telefono</button>
-          <input type="file" id="file" accept="video/*,.mp4,.m4v,.mov,.webm,.mkv" hidden>
         </section>
       </div>
       <div id="chat" aria-live="polite"></div>
@@ -310,7 +313,7 @@ function cartelloStato() {
   if (st.play || !st.film) return cartello('');
   if (st.perche === 'carica') return cartello(st.chi === posto ? 'Carico il film…' : 'Aspetto ' + nomeAltro() + ': il film sta caricando');
   if (capo) return cartello(st.perche === 'uscito' && !altro.qui ? nomeAltro() + ' non è più in sala: film in pausa' : '');
-  if (!pronto) return cartello('');
+  if (!pronto) return cartello(arrivo ? 'Il film sta arrivando: ' + Math.floor(arrivo.scritti / arrivo.dim * 100) + '%' : '');
   cartello(!altro.qui ? nomeAltro() + ' non è in sala: film in pausa' : st.pos < 1 ? 'Il film parte quando ' + nomeAltro() + ' preme play' : nomeAltro() + ' ha messo in pausa');
 }
 
@@ -331,8 +334,8 @@ function ricevi(nuovo) {
   if (capo) return;
   const filmDiverso = JSON.stringify(nuovo.film) !== JSON.stringify(st.film);
   st = { ...nuovo, t: nuovo.t - scarto };
-  if (filmDiverso) { fileMio = null; carica(); }
-  applica(); disegna();
+  if (filmDiverso) { fileMio = null; arrivo = null; carica(); }
+  applica(); disegna(); chiediFilm();
 }
 async function applica() {
   if (!pronto) return;
@@ -389,7 +392,7 @@ function playPausa() {
   if (!capo) return applica();
   if (!st.film) return cartello('Prima scegliete il film', 2500);
   if (!pronto) return cartello('Il film non è ancora pronto', 2500);
-  if (!st.play && st.perche !== 'carica' && altro.qui && !altro.pronto) return cartello(nomeAltro() + ' non ha ancora il film pronto', 3000);
+  if (!st.play && st.perche !== 'carica' && altro.qui && !altro.pronto) return cartello(inviato > 0 && inviato < 1 ? 'Il film sta arrivando a ' + nomeAltro() + ': ' + Math.floor(inviato * 100) + '%' : nomeAltro() + ' non ha ancora il film pronto', 3000);
   if (st.play || st.perche === 'carica') return cambia({ play: false, pos: st.play ? v.currentTime : st.pos });
   const fine = v.duration && st.pos > v.duration - 0.5;
   cambia({ play: true, pos: fine ? 0 : bersaglio() });
@@ -447,7 +450,7 @@ v.addEventListener('error', async () => {
           : /quota/i.test(m) ? 'Google Drive ha bloccato il film per troppe visioni: usate il film scaricato sul telefono.'
           : 'Google Drive non dà il film (codice ' + r.status + ').';
       }
-    } catch (e) { testo = 'Google Drive non risponde: controlla internet e riprova.'; }
+    } catch (e) { testo = 'Google Drive non dà il film: Google può aver bloccato per un po\' la tua rete per troppe richieste. Usa il film dal telefono.'; }
   }
   if (st.film) { errore(testo); manda({ k: 'pronto', ok: false, durata: 0, errore: testo }); }
   disegna();
@@ -458,9 +461,9 @@ $('file').onchange = () => {
   const f = $('file').files[0]; $('file').value = '';
   if (!f) return;
   fileMio = f;
-  const atteso = st.film && st.film.tipo === 'file' ? st.film : null;
-  if (capo) { const stesso = atteso && atteso.dim === f.size; cambia({ film: { tipo: 'file', nome: f.name, dim: f.size }, play: false, pos: stesso ? st.pos : 0 }); }
-  else if (atteso && atteso.dim !== f.size) riga('Attenzione: questo file non è identico a quello di ' + nomeAltro() + '.');
+  const atteso = st.film && st.film.tipo === 'file' ? st.film : null, firma = firmaDi(f);
+  if (capo) { const stesso = atteso && atteso.firma === firma; inviato = 0; cambia({ film: { tipo: 'file', nome: f.name, dim: f.size, firma }, play: false, pos: stesso ? st.pos : 0 }); }
+  else { arrivo = null; manda({ k: 'basta' }); if (atteso && atteso.dim !== f.size) riga('Attenzione: questo file non è identico a quello di ' + nomeAltro() + '.'); }
   carica();
 };
 $('usaLink').onclick = () => {
@@ -481,6 +484,128 @@ $('usaLink').onclick = () => {
 if (mem.chiave) { $('chiave').value = mem.chiave; $('perChiave').hidden = true; $('cambiaChiave').hidden = false; }
 $('cambiaChiave').onclick = () => { $('perChiave').hidden = false; $('cambiaChiave').hidden = true; $('chiave').focus(); };
 
+/* ---------- il film passa da un telefono all'altro, senza server ----------
+   Chi comanda legge il file a pezzi e li manda; l'altro li scrive nella memoria del telefono.
+   Se cade la linea si riparte dal punto in cui si era arrivati. */
+const TESTA = 12, PEZZO = 65536 - TESTA;
+let canale = null, invio = 0, inviato = 0, confermati = 0, arrivo = null, rifiutato = '', scrivano = null, ritmo = null;
+const firmaDi = (f) => { let h = 7; for (const c of f.name + '|' + f.size + '|' + (f.lastModified || 0)) h = (h * 31 + c.charCodeAt(0)) % 4294967291; return h.toString(36) + '-' + f.size.toString(36); };
+
+function apriCanale(c) {
+  try {
+    canale = c.peerConnection.createDataChannel('film', { negotiated: true, id: 77, ordered: true });
+    canale.binaryType = 'arraybuffer'; canale.bufferedAmountLowThreshold = 262144;
+    canale.onmessage = (e) => pezzoArrivato(e.data);
+  } catch (e) { canale = null; }
+}
+const respiro = (ch) => new Promise((r) => { const t = setTimeout(r, 60); ch.addEventListener('bufferedamountlow', () => { clearTimeout(t); r(); }, { once: true }); });
+
+async function mandaFilm(giro, da) {
+  const questo = ++invio, f = fileMio, ch = canale;
+  if (!f || !ch) return;
+  confermati = da; let pos = da;
+  try {
+    while (ch.readyState === 'connecting') await respiro(ch);
+    while (pos < f.size) {
+      const fine = Math.min(pos + 2097152, f.size), buf = new Uint8Array(await f.slice(pos, fine).arrayBuffer());
+      for (let i = 0; i < buf.length; i += PEZZO) {
+        while (ch.bufferedAmount > 1048576 || pos + i - confermati > 33554432) { await respiro(ch); if (questo !== invio || ch.readyState !== 'open') return; }
+        if (questo !== invio || ch.readyState !== 'open') return;
+        const n = buf.subarray(i, i + PEZZO), p = new Uint8Array(TESTA + n.length), d = new DataView(p.buffer);
+        d.setUint32(0, giro); d.setFloat64(4, pos + i); p.set(n, TESTA); ch.send(p);
+      }
+      pos = fine;
+    }
+  } catch (e) { if (questo === invio && e.name === 'NotReadableError') riga('Non riesco più a leggere il film: premi "Cambia film" e sceglilo di nuovo.'); }
+}
+
+/* chi riceve: un aiutante scrive su disco, cosi' anche un film grande non riempie la memoria */
+const SCRIVANO = `let h=null;onmessage=async(e)=>{const m=e.data;try{
+if(m.k==='apri'){if(h){h.close();h=null}const c=await(await navigator.storage.getDirectory()).getDirectoryHandle('cinema',{create:true});
+for await(const n of c.keys())if(n!==m.nome)await c.removeEntry(n).catch(()=>{});
+const f=await c.getFileHandle(m.nome,{create:true});for(let i=0;;i++){try{h=await f.createSyncAccessHandle();break}catch(x){if(i>5)throw x;await new Promise(r=>setTimeout(r,500))}}
+let g=h.getSize();if(g>m.dim){h.truncate(0);g=0}postMessage({k:'aperto',nome:m.nome,da:g})}
+if(m.k==='pezzo'&&h){const b=new Uint8Array(m.b,${TESTA});h.write(b,{at:m.da});postMessage({k:'scritto',n:m.da+b.length})}
+if(m.k==='chiudi'){if(h){h.flush();h.close();h=null}postMessage({k:'chiuso',nome:m.nome})}
+if(m.k==='svuota'){if(h){h.close();h=null}await(await navigator.storage.getDirectory()).removeEntry('cinema',{recursive:true}).catch(()=>{});postMessage({k:'svuotato'})}
+}catch(x){postMessage({k:'errore',t:x.name})}}`;
+function chiamaScrivano() {
+  if (!scrivano) { scrivano = new Worker(URL.createObjectURL(new Blob([SCRIVANO], { type: 'text/javascript' }))); scrivano.onmessage = (e) => dalloScrivano(e.data); }
+  return scrivano;
+}
+const nomeSuDisco = (f) => 'film-' + f.firma + '.mp4';
+
+async function chiediFilm() {
+  const f = st.film;
+  if (capo || !f || f.tipo !== 'file' || fileMio || !(filo && filo.open) || rifiutato === f.firma) return;
+  if (arrivo && arrivo.firma === f.firma) {
+    if (Date.now() - arrivo.t < 8000 || !arrivo.aperto) return;
+    arrivo.t = Date.now(); arrivo.giro++; return manda({ k: 'voglio', firma: f.firma, giro: arrivo.giro, da: arrivo.attesi });
+  }
+  arrivo = { firma: f.firma, dim: f.dim, nome: nomeSuDisco(f), giro: Math.floor(Math.random() * 1e9), scritti: 0, attesi: 0, t: Date.now(), aperto: false, pezzi: null, gruppo: [], detto: 0 };
+  const a = arrivo;
+  try {
+    const m = await navigator.storage.estimate();
+    if (m.quota - (m.usage || 0) < f.dim * 0.02 + 5e7 && m.quota < f.dim) throw new Error('spazio');
+  } catch (e) {
+    if (e.message === 'spazio') { rifiutato = f.firma; arrivo = null; const t = 'Su questo telefono non c\'è abbastanza spazio per il film.'; errore(t); manda({ k: 'pronto', ok: false, durata: 0, errore: t }); return disegna(); }
+  }
+  if (a !== arrivo) return;
+  if (navigator.storage && navigator.storage.getDirectory && window.Worker) chiamaScrivano().postMessage({ k: 'apri', nome: a.nome, dim: a.dim });
+  else senzaDisco();
+  disegna();
+}
+function senzaDisco() { if (!arrivo) return; arrivo.pezzi = []; arrivo.aperto = true; arrivo.t = Date.now(); manda({ k: 'voglio', firma: arrivo.firma, giro: arrivo.giro, da: 0 }); }
+async function dalloScrivano(m) {
+  const a = arrivo;
+  if (m.k === 'svuotato') return;
+  if (!a) return;
+  if (m.k === 'aperto' && m.nome === a.nome) {
+    a.aperto = true; a.scritti = a.attesi = m.da; a.t = Date.now();
+    if (m.da >= a.dim) return scrivano.postMessage({ k: 'chiudi', nome: a.nome });
+    return manda({ k: 'voglio', firma: a.firma, giro: a.giro, da: m.da });
+  }
+  if (m.k === 'scritto') return segnaScritti(m.n);
+  if (m.k === 'chiuso' && m.nome === a.nome) {
+    const c = await (await navigator.storage.getDirectory()).getDirectoryHandle('cinema');
+    const f = await (await c.getFileHandle(a.nome)).getFile();
+    if (a === arrivo) arrivato(f.slice(0, f.size, 'video/mp4'));
+  }
+  if (m.k === 'errore') { if (a.scritti) { arrivo = null; errore('Il telefono non riesce a salvare il film: controlla lo spazio libero.'); disegna(); } else if (!a.pezzi) senzaDisco(); }
+}
+function pezzoArrivato(b) {
+  const a = arrivo;
+  if (!a || !(b instanceof ArrayBuffer)) return;
+  const d = new DataView(b), da = d.getFloat64(4);
+  if (d.getUint32(0) !== a.giro || da !== a.attesi) return;
+  a.attesi += b.byteLength - TESTA; a.t = ultimo = Date.now();
+  if (!a.pezzi) return scrivano.postMessage({ k: 'pezzo', b, da }, [b]);
+  a.gruppo.push(new Uint8Array(b, TESTA));
+  if (a.gruppo.length >= 128 || a.attesi === a.dim) { a.pezzi.push(new Blob(a.gruppo)); a.gruppo = []; }
+  segnaScritti(a.attesi);
+}
+function segnaScritti(n) {
+  const a = arrivo; a.scritti = n;
+  if (Date.now() - a.detto > 400 || n === a.dim) { a.detto = Date.now(); manda({ k: 'preso', n }); passaggio(n, a.dim); cartelloStato(); }
+  if (n === a.dim) { if (a.pezzi) arrivato(new Blob(a.pezzi, { type: 'video/mp4' })); else scrivano.postMessage({ k: 'chiudi', nome: a.nome }); }
+}
+function arrivato(f) { arrivo = null; ritmo = null; fileMio = f; passaggio(1, 1); riga('Il film è arrivato.'); carica(); }
+setInterval(chiediFilm, 3000);   // se il passaggio si e' fermato, lo fa ripartire
+
+function passaggio(n, dim) {
+  const p = n / dim;
+  if (!ritmo || n < ritmo.n0) ritmo = { n0: n, t0: Date.now() };
+  $('passaggio').hidden = p >= 1;
+  const s = (Date.now() - ritmo.t0) / 1000, manca = n > ritmo.n0 && s > 4 ? (dim - n) / ((n - ritmo.n0) / s) : 0;
+  const quanto = !manca ? '' : manca < 60 ? ' · meno di un minuto' : ' · circa ' + Math.round(manca / 60) + ' min';
+  $('passaggio').querySelector('b').textContent = (capo ? 'Mando il film a ' + nomeAltro() : 'Arriva il film da ' + nomeAltro()) + ': ' + Math.floor(p * 100) + '%' + quanto;
+  $('passaggio').querySelector('i').style.width = p * 100 + '%';
+}
+$('elimina').onclick = () => {
+  rifiutato = st.film ? st.film.firma : ''; fileMio = null; arrivo = null; carica(); chiamaScrivano().postMessage({ k: 'svuota' });
+  riga('Film eliminato da questo telefono.'); disegna();
+};
+
 function dichiara() { manda({ k: 'pronto', ok: pronto, durata: v.duration || 0 }); }
 
 /* ---------- quello che si vede sotto il film ---------- */
@@ -489,14 +614,18 @@ function disegna() {
   $('via').setAttribute('aria-label', st.play ? 'Pausa' : 'Play');
   const f = st.film, serve = !pronto || scelgo;
   $('cambiaFilm').hidden = !capo || serve;
+  $('elimina').hidden = capo || !(f && f.tipo === 'file' && pronto && scrivano);
+  if (!arrivo && !(capo && altro.qui && !altro.pronto && inviato > 0 && inviato < 1)) $('passaggio').hidden = true;
   $('scegli').hidden = !serve;
   $('daDrive').hidden = !capo;
   $('daFile').hidden = !capo && !(f && f.tipo === 'file');
   if (serve) {
     const rotto = f && !scelgo && !$('erroreFilm').hidden, suo = f && f.tipo === 'file' && !fileMio;
-    $('titoloScelta').textContent = scelgo ? 'Che film guardiamo?' : rotto ? 'Il film non si apre' : suo ? 'Manca il film su questo telefono' : f ? 'Carico il film…' : capo ? 'Che film guardiamo?' : altro.qui ? nomeAltro() + ' sta scegliendo il film' : 'Aspetto ' + (altro.nome || 'chi ti ha invitato');
-    $('notaScelta').textContent = suo ? 'Scegli lo stesso file: «' + f.nome + '»' : '';
-    $('titoloFile').hidden = $('notaFile').hidden = !capo;
+    $('titoloScelta').textContent = scelgo ? 'Che film guardiamo?' : rotto ? 'Il film non si apre' : suo ? (capo ? 'Scegli di nuovo il film' : rifiutato === f.firma ? 'Manca il film su questo telefono' : 'Il film sta arrivando') : f ? 'Carico il film…' : capo ? 'Che film guardiamo?' : altro.qui ? nomeAltro() + ' sta scegliendo il film' : 'Aspetto ' + (altro.nome || 'chi ti ha invitato');
+    $('notaScelta').textContent = suo ? '«' + f.nome + '»' : '';
+    $('notaFile').hidden = !capo;
+    $('prendiFile').className = capo ? 'pieno' : 'vuoto';
+    $('prendiFile').textContent = capo ? 'Scegli il film dal telefono' : 'Ce l\'ho già: lo scelgo io';
   }
   const chi = $('altro');
   chi.classList.toggle('qui', altro.qui);
@@ -602,6 +731,7 @@ function apri(c) {
   if (filo && filo !== c) { const vecchio = filo; filo = null; vecchio.close(); }
   filo = c;
   const via = () => {
+    apriCanale(c); invio++;
     ultimo = Date.now(); ritardoMin = Infinity;
     for (let i = 0; i < 6; i++) setTimeout(() => manda({ k: 'ping', t: Date.now() }), i * 250);
     manda({ k: 'ciao', nome: mem.nome, mic: micAcceso });
@@ -625,6 +755,9 @@ function arriva(m) {
   if (m.k === 'pong') { const giro = Date.now() - m.t; if (giro <= ritardoMin + 5) { ritardoMin = Math.min(giro, ritardoMin); scarto = m.qui + giro / 2 - Date.now(); } return; }
   if (m.k === 'ciao') { const nuovo = !altro.qui; altro = { ...altro, nome: String(m.nome || '').slice(0, 24), mic: m.mic, qui: true, pronto: false }; salva({ altroNome: altro.nome }); if (nuovo) riga(nomeAltro() + ' è in sala'); return disegna(); }
   if (m.k === 'stato') return ricevi(m.st);
+  if (capo && m.k === 'voglio') { if (fileMio && st.film && st.film.firma === m.firma) { ritmo = null; mandaFilm(m.giro, +m.da || 0); } return; }
+  if (capo && m.k === 'preso') { if (!st.film || !st.film.dim) return; confermati = m.n; inviato = m.n / st.film.dim; return passaggio(m.n, st.film.dim); }
+  if (capo && m.k === 'basta') { invio++; inviato = 0; return disegna(); }
   if (capo && m.k === 'lento') { if (st.play) cambia({ play: false, pos: Math.max(0, Math.min(+m.pos || 0, v.duration || 0)), perche: 'carica', chi: 'b' }); return; }
   if (capo && m.k === 'scorre') { if (!st.play && st.perche === 'carica' && st.chi === 'b') cambia({ play: true }); return; }
   if (m.k === 'pronto') { if (m.errore && capo) riga('Sul telefono di ' + nomeAltro() + ': ' + String(m.errore).slice(0, 200)); altro.pronto = m.ok; altro.durata = m.durata; if (m.ok && pronto && Math.abs(m.durata - v.duration) > 3) riga('Attenzione: i due film hanno durata diversa. Usate lo stesso file.'); return disegna(); }
@@ -632,7 +765,7 @@ function arriva(m) {
   if (m.k === 'chat') return messaggio(String(m.t).slice(0, 1000), false);
 }
 function perso() {
-  filo = null;
+  filo = null; invio++; canale = null;
   if (chiamata) { chiamata.close(); chiamata = null; voce.srcObject = null; }
   if (altro.qui) {
     altro.qui = false; altro.pronto = false; riga(nomeAltro() + ' è uscito dalla sala');
@@ -644,7 +777,7 @@ function perso() {
 setInterval(() => {
   if (!filo || !filo.open) return;
   manda({ k: 'ping', t: Date.now() });
-  if (Date.now() - ultimo > 9000 && document.visibilityState === 'visible') { const f = filo; perso(); f.close(); }
+  if (Date.now() - ultimo > (arrivo || (inviato > 0 && inviato < 1) ? 25000 : 9000) && document.visibilityState === 'visible') { const f = filo; perso(); f.close(); }
 }, 2000);
 setInterval(() => {   // la lucina accanto al nome quando l'altra persona parla
   let l = 0;
@@ -677,7 +810,8 @@ $('ingresso').onsubmit = async (e) => {
   const ok = await prendiMicrofono();
   $('atrio').hidden = true; $('sala').hidden = false;
   if (!ok) riga('Il microfono non è attivo: puoi vedere il film, ascoltare e scrivere. Per parlare tocca il microfono rosso.');
-  if (capo && mem.film) { st = { ...st, film: mem.film, pos: mem.pos || 0 }; carica(); }
+  if (capo && mem.film && mem.film.tipo !== 'drive') {   // Drive non si riapre da solo: ogni apertura costa richieste a Google
+    st = { ...st, film: mem.film, pos: mem.pos || 0 }; carica(); }
   v.volume = 0.5; const regolabile = v.volume === 0.5; v.volume = 1;
   $('volume').hidden = !regolabile; audioFilm(); $('volume').style.setProperty('--p', '100%');
   $('intero').hidden = TELEFONO || !document.fullscreenEnabled;
