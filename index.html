@@ -76,6 +76,9 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border:0;border-radiu
 .chi.qui i{background:var(--ok)}.chi.parla i{box-shadow:0 0 0 5px #7ddc9a55}
 .chi span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .persone .tasto{background:#3a1019}.persone .tasto.spento{background:#a3182c}
+.zitto{min-height:44px;border-radius:22px;background:#3a1019;padding:0 15px;font-weight:650;font-size:15px;flex:none;white-space:nowrap;place-items:center;max-width:210px;overflow:hidden;text-overflow:ellipsis}.zitto.spento{background:#a3182c}
+#cambiaFilm{margin-right:20px}
+.alto .zitto{background:#0009}.alto .zitto.spento{background:#a3182c}
 .persone .testo{min-height:48px;border-radius:24px;background:var(--crema);color:#3a0711;padding:0 16px;font-weight:650;flex:none}
 #scorri{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:14px}
 #scegli h2{font-size:22px;margin:0 0 6px}#scegli section{border-top:1px solid var(--riga);margin-top:16px;padding-top:14px}
@@ -110,6 +113,7 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border:0;border-radiu
 .pc #schermo{flex:1;aspect-ratio:auto;max-height:none}
 .pc #sotto{flex:0 0 360px;border-left:1px solid var(--riga)}
 .pc #sala:fullscreen #sotto{display:none}
+.pc #sala:fullscreen .zitto{display:block}
 </style>
 </head>
 <body>
@@ -137,6 +141,7 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border:0;border-radiu
     <div id="comandi">
       <div class="alto">
         <button class="tasto solo-orizz" id="apriChat" aria-label="Apri la chat"><svg viewBox="0 0 24 24"><path d="M4 3h16a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/></svg><b class="pallino" id="nuovi" hidden></b></button>
+        <button class="zitto solo-orizz" hidden></button>
         <button class="tasto solo-orizz mic" aria-label="Microfono"></button>
         <button class="tasto" id="intero" aria-label="Schermo intero" hidden><svg viewBox="0 0 24 24"><path d="M3 3h7v2.5H5.500V10H3zM14 3h7v7h-2.500V5.500H14zM3 14h2.500v4.500H10V21H3zM18.500 14H21v7h-7v-2.500h4.500z"/></svg></button>
       </div>
@@ -159,6 +164,7 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border:0;border-radiu
   <div id="sotto">
     <div class="persone">
       <div class="chi" id="altro"><i></i><span>Sei solo in sala</span></div>
+      <button class="zitto" hidden></button>
       <button class="testo" id="invita">Invita</button>
       <button class="tasto mic" aria-label="Microfono"></button>
       <button class="tasto" id="chiudiChat" aria-label="Chiudi la chat"><svg viewBox="0 0 24 24"><path d="M5.600 4.200 12 10.600l6.400-6.400 1.400 1.400L13.400 12l6.400 6.400-1.400 1.400L12 13.400l-6.400 6.400-1.400-1.400L10.600 12 4.200 5.600z"/></svg></button>
@@ -171,21 +177,23 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border:0;border-radiu
         <h2 id="titoloScelta">Che film guardiamo?</h2>
         <p class="nota" id="notaScelta"></p>
         <div class="errore" id="erroreFilm" hidden></div>
+        <button class="pieno" id="riprovaDrive" hidden>Riprova da Drive</button>
+        <button class="vuoto" id="daAltro" style="margin:10px 0" hidden></button>
         <div id="daFile">
           <p class="nota" id="notaFile">Scegli un video che hai sul telefono: la stanza lo manda da sola all'altra persona.</p>
           <button class="pieno" id="prendiFile">Scegli il film dal telefono</button>
           <input type="file" id="file" accept="video/*,.mp4,.m4v,.mov,.webm,.mkv" hidden>
         </div>
         <section id="daDrive">
-          <h3>Oppure da Google Drive</h3>
-          <label class="nota" for="link">Link del film su Google Drive</label>
-          <input class="campo" id="link" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="https://drive.google.com/file/d/…">
-          <p class="nota">Su Drive il film va condiviso con "Chiunque abbia il link".</p>
-          <div id="perChiave">
+          <h3>Oppure da internet</h3>
+          <label class="nota" for="link">Link del film</label>
+          <input class="campo" id="link" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="https://…">
+          <p class="nota" id="notaLink">Con il link di Cloudflare il film parte subito su tutti e due i telefoni.</p>
+          <div id="perChiave" hidden>
             <label class="nota" for="chiave">Chiave di Google (si scrive una volta sola)</label>
             <input class="campo" id="chiave" autocapitalize="off" autocomplete="off" spellcheck="false">
           </div>
-          <button class="vuoto" id="usaLink">Apri il film da Drive</button>
+          <button class="vuoto" id="usaLink">Apri il film</button>
           <button class="piccolo" id="cambiaChiave" hidden>Cambia la chiave di Google</button>
         </section>
       </div>
@@ -334,7 +342,7 @@ function ricevi(nuovo) {
   if (capo) return;
   const filmDiverso = JSON.stringify(nuovo.film) !== JSON.stringify(st.film);
   st = { ...nuovo, t: nuovo.t - scarto };
-  if (filmDiverso) { fileMio = null; arrivo = null; carica(); }
+  if (filmDiverso) { fileMio = null; arrivo = null; suDisco = false; rifiutato = ''; viaAltro = ''; carica(); }
   applica(); disegna(); chiediFilm();
 }
 async function applica() {
@@ -423,8 +431,7 @@ function carica() {
   if (urlFile) { URL.revokeObjectURL(urlFile); urlFile = ''; }
   const f = st.film;
   let src = '';
-  if (f && f.tipo === 'file' && fileMio) src = urlFile = URL.createObjectURL(fileMio);
-  if (f && f.tipo === 'drive') src = 'https://www.googleapis.com/drive/v3/files/' + f.id + '?alt=media&key=' + encodeURIComponent(f.chiave);
+  if (f && f.tipo !== 'link' && fileMio) src = urlFile = URL.createObjectURL(fileMio);
   if (f && f.tipo === 'link') src = f.url;
   if (src) { v.src = src; v.load(); } else { v.removeAttribute('src'); v.load(); }
   if (capo) salva({ film: f });
@@ -434,24 +441,10 @@ v.addEventListener('loadedmetadata', () => {
   if (!v.getAttribute('src')) return;
   pronto = true; errore(''); dichiara(); tempo(); applica(); disegna(); mostra();
 });
-v.addEventListener('error', async () => {
+v.addEventListener('error', () => {
   if (!v.getAttribute('src')) return;
   pronto = false;
-  let testo = 'Questo telefono non riesce a leggere il film. Il formato che va bene su tutti è MP4 (H.264 con audio AAC).';
-  if (st.film && st.film.tipo === 'drive') {
-    try {
-      const r = await fetch(v.getAttribute('src'), { headers: { Range: 'bytes=0-1' } });
-      if (!r.ok) {
-        const m = JSON.stringify(await r.json().catch(() => ''));
-        testo = r.status === 404 ? 'Google Drive non trova il film: controlla che la condivisione sia "Chiunque abbia il link".'
-          : /API key not valid|API_KEY_INVALID/i.test(m) ? 'La chiave di Google non è giusta: ricopiala.'
-          : /referer|referrer/i.test(m) ? 'La chiave di Google non è abilitata per questo sito.'
-          : /has not been used|disabled/i.test(m) ? 'Nella pagina di Google va ancora attivata la voce "Google Drive API".'
-          : /quota/i.test(m) ? 'Google Drive ha bloccato il film per troppe visioni: usate il film scaricato sul telefono.'
-          : 'Google Drive non dà il film (codice ' + r.status + ').';
-      }
-    } catch (e) { testo = 'Google Drive non dà il film: Google può aver bloccato per un po\' la tua rete per troppe richieste. Usa il film dal telefono.'; }
-  }
+  const testo = (st.film && st.film.tipo === 'link' ? 'Il film non si apre da questo link: controlla di averlo copiato intero.' : 'Questo telefono non riesce a leggere il film.') + ' Il formato che va bene su tutti è MP4 (H.264 con audio AAC).';
   if (st.film) { errore(testo); manda({ k: 'pronto', ok: false, durata: 0, errore: testo }); }
   disegna();
 });
@@ -461,33 +454,55 @@ $('file').onchange = () => {
   const f = $('file').files[0]; $('file').value = '';
   if (!f) return;
   fileMio = f;
-  const atteso = st.film && st.film.tipo === 'file' ? st.film : null, firma = firmaDi(f);
-  if (capo) { const stesso = atteso && atteso.firma === firma; inviato = 0; cambia({ film: { tipo: 'file', nome: f.name, dim: f.size, firma }, play: false, pos: stesso ? st.pos : 0 }); }
+  const atteso = st.film && st.film.tipo !== 'link' ? st.film : null, firma = firmaDi(f);
+  suDisco = false;
+  if (capo) { const stesso = atteso && atteso.firma === firma; inviato = 0; arrivo = null; cambia({ film: { tipo: 'file', nome: f.name, dim: f.size, firma }, play: false, pos: stesso ? st.pos : 0 }); }
   else { arrivo = null; manda({ k: 'basta' }); if (atteso && atteso.dim !== f.size) riga('Attenzione: questo file non è identico a quello di ' + nomeAltro() + '.'); }
   carica();
 };
-$('usaLink').onclick = () => {
+$('usaLink').onclick = async () => {
   $('link').blur(); $('chiave').blur();
   const t = $('link').value.trim();
-  if (/drive\.google\.com|docs\.google\.com|drive\.usercontent/.test(t)) {
+  if (eDrive(t)) {
     if (/\/folders\//.test(t)) return errore('Questo è il link di una cartella: serve quello del film.');
     const m = t.match(/\/d\/([\w-]{20,})/) || t.match(/[?&]id=([\w-]{20,})/);
     if (!m) return errore('Non trovo il film in questo link: copialo di nuovo da Drive.');
     const chiave = $('chiave').value.trim();
     if (!chiave) { $('perChiave').hidden = false; return errore('Manca la chiave di Google: serve solo la prima volta.'); }
-    salva({ chiave }); fileMio = null; $('perChiave').hidden = true; $('cambiaChiave').hidden = false;
-    cambia({ film: { tipo: 'drive', id: m[1], chiave }, play: false, pos: 0 }); return carica();
+    errore(''); $('usaLink').disabled = true; $('usaLink').textContent = 'Controllo il film…';
+    let s = null;
+    try {
+      const r = await schedaDrive(m[1], chiave);
+      if (!r.ok) return errore(motivoDrive(r.status, JSON.stringify(await r.json().catch(() => ''))));
+      s = await r.json();
+    } catch (e) { return errore('Non riesco a parlare con Google: controlla la connessione e riprova.'); }
+    finally { $('usaLink').disabled = false; $('usaLink').textContent = 'Apri il film'; }
+    if (!+s.size) return errore('Questo link non porta a un film.');
+    if (!/\.(mp4|m4v|mov)$/i.test(s.name || '')) riga('Attenzione: «' + s.name + '» non è un MP4. Su iPhone potrebbe non aprirsi.');
+    salva({ chiave }); $('perChiave').hidden = true; $('cambiaChiave').hidden = false;
+    const firma = (s.md5Checksum || m[1]).slice(0, 24) + '-' + (+s.size).toString(36), stesso = st.film && st.film.firma === firma;
+    fileMio = null; arrivo = null; rifiutato = ''; viaAltro = ''; inviato = 0; invio++;
+    cambia({ film: { tipo: 'drive', id: m[1], chiave, nome: s.name, dim: +s.size, firma }, play: false, pos: stesso ? st.pos : 0 });
+    carica(); return chiediFilm();
   }
   if (!/^https:\/\/\S+$/.test(t)) return errore('Incolla qui il link del film.');
-  fileMio = null; cambia({ film: { tipo: 'link', url: t }, play: false, pos: 0 }); carica();
+  if (/\.(mkv|avi|wmv)([?#]|$)/i.test(t)) riga('Attenzione: questo film non è un MP4. Su iPhone potrebbe non aprirsi.');
+  fileMio = null; arrivo = null; suDisco = false; inviato = 0; invio++; cambia({ film: { tipo: 'link', url: t }, play: false, pos: 0 }); carica();
 };
-if (mem.chiave) { $('chiave').value = mem.chiave; $('perChiave').hidden = true; $('cambiaChiave').hidden = false; }
+$('chiave').value = mem.chiave || '';
+const eDrive = (t) => /drive\.google\.com|docs\.google\.com|drive\.usercontent/.test(t);
+$('link').addEventListener('input', () => {   // le voci di Google compaiono solo con un link di Google
+  const d = eDrive($('link').value);
+  $('perChiave').hidden = !d || !!mem.chiave; $('cambiaChiave').hidden = !d || !mem.chiave;
+  $('notaLink').textContent = d ? 'Su Drive il film va condiviso con "Chiunque abbia il link". Ognuno lo scarica da Drive per conto suo, poi si comincia.' : 'Con il link di Cloudflare il film parte subito su tutti e due i telefoni.';
+});
 $('cambiaChiave').onclick = () => { $('perChiave').hidden = false; $('cambiaChiave').hidden = true; $('chiave').focus(); };
 
 /* ---------- il film passa da un telefono all'altro, senza server ----------
    Chi comanda legge il file a pezzi e li manda; l'altro li scrive nella memoria del telefono.
    Se cade la linea si riparte dal punto in cui si era arrivati. */
 const TESTA = 12, PEZZO = 65536 - TESTA;
+let suDisco = false, viaAltro = '', spedisco = false;
 let canale = null, invio = 0, inviato = 0, confermati = 0, arrivo = null, rifiutato = '', scrivano = null, ritmo = null;
 const firmaDi = (f) => { let h = 7; for (const c of f.name + '|' + f.size + '|' + (f.lastModified || 0)) h = (h * 31 + c.charCodeAt(0)) % 4294967291; return h.toString(36) + '-' + f.size.toString(36); };
 
@@ -525,7 +540,7 @@ if(m.k==='apri'){if(h){h.close();h=null}const c=await(await navigator.storage.ge
 for await(const n of c.keys())if(n!==m.nome)await c.removeEntry(n).catch(()=>{});
 const f=await c.getFileHandle(m.nome,{create:true});for(let i=0;;i++){try{h=await f.createSyncAccessHandle();break}catch(x){if(i>5)throw x;await new Promise(r=>setTimeout(r,500))}}
 let g=h.getSize();if(g>m.dim){h.truncate(0);g=0}postMessage({k:'aperto',nome:m.nome,da:g})}
-if(m.k==='pezzo'&&h){const b=new Uint8Array(m.b,${TESTA});h.write(b,{at:m.da});postMessage({k:'scritto',n:m.da+b.length})}
+if(m.k==='pezzo'&&h){const b=new Uint8Array(m.b,m.s,m.l);h.write(b,{at:m.da});postMessage({k:'scritto',n:m.da+b.length})}
 if(m.k==='chiudi'){if(h){h.flush();h.close();h=null}postMessage({k:'chiuso',nome:m.nome})}
 if(m.k==='svuota'){if(h){h.close();h=null}await(await navigator.storage.getDirectory()).removeEntry('cinema',{recursive:true}).catch(()=>{});postMessage({k:'svuotato'})}
 }catch(x){postMessage({k:'errore',t:x.name})}}`;
@@ -537,12 +552,19 @@ const nomeSuDisco = (f) => 'film-' + f.firma + '.mp4';
 
 async function chiediFilm() {
   const f = st.film;
-  if (capo || !f || f.tipo !== 'file' || fileMio || !(filo && filo.open) || rifiutato === f.firma) return;
+  if (!f || !f.firma || f.tipo === 'link' || fileMio || rifiutato === f.firma) return;
+  const diretto = f.tipo === 'file' || viaAltro === f.firma;   // diretto: dall'altro telefono; altrimenti da Drive
+  if (diretto && (capo || !(filo && filo.open))) return;
   if (arrivo && arrivo.firma === f.firma) {
+    if (!diretto) {
+      if (arrivo.scarica) { if (Date.now() - arrivo.t > 20000) arrivo.stop.abort(); return; }
+      if (arrivo.aperto && Date.now() - arrivo.t > 2500) scaricaDaDrive(arrivo);
+      return;
+    }
     if (Date.now() - arrivo.t < 8000 || !arrivo.aperto) return;
     arrivo.t = Date.now(); arrivo.giro++; return manda({ k: 'voglio', firma: f.firma, giro: arrivo.giro, da: arrivo.attesi });
   }
-  arrivo = { firma: f.firma, dim: f.dim, nome: nomeSuDisco(f), giro: Math.floor(Math.random() * 1e9), scritti: 0, attesi: 0, t: Date.now(), aperto: false, pezzi: null, gruppo: [], detto: 0 };
+  arrivo = { firma: f.firma, dim: f.dim, nome: nomeSuDisco(f), giro: Math.floor(Math.random() * 1e9), scritti: 0, attesi: 0, t: Date.now(), aperto: false, pezzi: null, gruppo: [], detto: 0, diretto, scarica: false, inciampi: 0, stop: null };
   const a = arrivo;
   try {
     const m = await navigator.storage.estimate();
@@ -555,7 +577,7 @@ async function chiediFilm() {
   else senzaDisco();
   disegna();
 }
-function senzaDisco() { if (!arrivo) return; arrivo.pezzi = []; arrivo.aperto = true; arrivo.t = Date.now(); manda({ k: 'voglio', firma: arrivo.firma, giro: arrivo.giro, da: 0 }); }
+function senzaDisco() { if (!arrivo) return; arrivo.pezzi = []; arrivo.aperto = true; arrivo.t = Date.now(); if (!arrivo.diretto) return scaricaDaDrive(arrivo); manda({ k: 'voglio', firma: arrivo.firma, giro: arrivo.giro, da: 0 }); }
 async function dalloScrivano(m) {
   const a = arrivo;
   if (m.k === 'svuotato') return;
@@ -563,13 +585,14 @@ async function dalloScrivano(m) {
   if (m.k === 'aperto' && m.nome === a.nome) {
     a.aperto = true; a.scritti = a.attesi = m.da; a.t = Date.now();
     if (m.da >= a.dim) return scrivano.postMessage({ k: 'chiudi', nome: a.nome });
+    if (!a.diretto) return scaricaDaDrive(a);
     return manda({ k: 'voglio', firma: a.firma, giro: a.giro, da: m.da });
   }
   if (m.k === 'scritto') return segnaScritti(m.n);
   if (m.k === 'chiuso' && m.nome === a.nome) {
     const c = await (await navigator.storage.getDirectory()).getDirectoryHandle('cinema');
     const f = await (await c.getFileHandle(a.nome)).getFile();
-    if (a === arrivo) arrivato(f.slice(0, f.size, 'video/mp4'));
+    if (a === arrivo) { suDisco = true; arrivato(f.slice(0, f.size, 'video/mp4')); }
   }
   if (m.k === 'errore') { if (a.scritti) { arrivo = null; errore('Il telefono non riesce a salvare il film: controlla lo spazio libero.'); disegna(); } else if (!a.pezzi) senzaDisco(); }
 }
@@ -579,11 +602,55 @@ function pezzoArrivato(b) {
   const d = new DataView(b), da = d.getFloat64(4);
   if (d.getUint32(0) !== a.giro || da !== a.attesi) return;
   a.attesi += b.byteLength - TESTA; a.t = ultimo = Date.now();
-  if (!a.pezzi) return scrivano.postMessage({ k: 'pezzo', b, da }, [b]);
+  if (!a.pezzi) return scrivano.postMessage({ k: 'pezzo', b, s: TESTA, l: b.byteLength - TESTA, da }, [b]);
   a.gruppo.push(new Uint8Array(b, TESTA));
   if (a.gruppo.length >= 128 || a.attesi === a.dim) { a.pezzi.push(new Blob(a.gruppo)); a.gruppo = []; }
   segnaScritti(a.attesi);
 }
+/* Google Drive. Prima il film si guardava "a distanza": il telefono chiedeva a Google il film a pezzi, di continuo, e Google
+   puo' prenderlo per un programma automatico e bloccare la rete. Ora ogni telefono fa una richiesta sola, lo salva e lo guarda da li'. Se cade, riprende da dov'era. */
+const DRIVE = 'https://www.googleapis.com/drive/v3/files/';
+const schedaDrive = (id, chiave) => fetch(DRIVE + id + '?fields=name,size,md5Checksum&supportsAllDrives=true&key=' + encodeURIComponent(chiave), { cache: 'no-store' });
+const motivoDrive = (stato, m) => stato === 404 ? 'Google Drive non trova il film: controlla che la condivisione sia "Chiunque abbia il link".'
+  : /API key not valid|API_KEY_INVALID/i.test(m) ? 'La chiave di Google non è giusta: ricopiala.'
+  : /referer|referrer/i.test(m) ? 'La chiave di Google non è abilitata per questo sito.'
+  : /has not been used|disabled/i.test(m) ? 'Nella pagina di Google va ancora attivata la voce "Google Drive API".'
+  : /quota/i.test(m) ? 'Google Drive ha raggiunto il limite di scaricamenti per questo film: riprova più tardi.'
+  : 'Google Drive non dà il film (codice ' + stato + ').';
+async function scaricaDaDrive(a) {
+  const f = st.film, da = a.attesi;
+  a.scarica = true; a.t = Date.now(); a.stop = new AbortController();
+  try {
+    const r = await fetch(DRIVE + f.id + '?alt=media&supportsAllDrives=true&key=' + encodeURIComponent(f.chiave), { cache: 'no-store', signal: a.stop.signal, headers: da ? { Range: 'bytes=' + da + '-' } : {} });
+    if (a !== arrivo) return a.stop.abort();
+    if (!r.ok) { const m = JSON.stringify(await r.json().catch(() => '')); return a === arrivo && fermaDrive(motivoDrive(r.status, m)); }
+    let salto = r.status === 206 ? 0 : da;   // se Google ricomincia da capo, si butta la parte che c'e' gia'
+    const l = r.body.getReader();
+    for (;;) {
+      const { done, value } = await l.read();
+      if (a !== arrivo) return a.stop.abort();
+      if (done) break;
+      a.t = Date.now();
+      let p = value;
+      if (salto) { const via = Math.min(salto, p.length); salto -= via; p = p.subarray(via); }
+      p = p.subarray(0, a.dim - a.attesi);
+      if (!p.length) continue;
+      const qui = a.attesi; a.attesi += p.length;
+      if (a.pezzi) { a.pezzi.push(new Blob([p])); segnaScritti(a.attesi); }
+      else scrivano.postMessage({ k: 'pezzo', b: p.buffer, s: p.byteOffset, l: p.length, da: qui }, [p.buffer]);
+      while (a === arrivo && !a.pezzi && a.attesi - a.scritti > 33554432) { a.t = Date.now(); await new Promise((r) => setTimeout(r, 40)); }
+    }
+  } catch (e) {}
+  a.scarica = false; a.t = Date.now();
+  if (a !== arrivo || a.attesi >= a.dim) return;
+  if (a.attesi > da) { a.inciampi = 0; return; }   // era andato avanti: tra poco chiediFilm riprende
+  if (++a.inciampi < 2) return;
+  let google = false; try { google = (await schedaDrive(f.id, f.chiave)).ok; } catch (e) {}
+  if (google && a === arrivo) fermaDrive('Google risponde ma non consegna il film: ha bloccato per un po\' la rete di questo telefono. Prova a passare da Wi-Fi a rete mobile, o riprova più tardi.');
+}
+function fermaDrive(t) { rifiutato = st.film.firma; arrivo = null; errore(t); manda({ k: 'pronto', ok: false, durata: 0, errore: t }); disegna(); }
+$('riprovaDrive').onclick = () => { rifiutato = ''; viaAltro = ''; errore(''); chiediFilm(); disegna(); };
+$('daAltro').onclick = () => { rifiutato = ''; viaAltro = st.film.firma; errore(''); chiediFilm(); disegna(); };
 function segnaScritti(n) {
   const a = arrivo; a.scritti = n;
   if (Date.now() - a.detto > 400 || n === a.dim) { a.detto = Date.now(); manda({ k: 'preso', n }); passaggio(n, a.dim); cartelloStato(); }
@@ -598,11 +665,12 @@ function passaggio(n, dim) {
   $('passaggio').hidden = p >= 1;
   const s = (Date.now() - ritmo.t0) / 1000, manca = n > ritmo.n0 && s > 4 ? (dim - n) / ((n - ritmo.n0) / s) : 0;
   const quanto = !manca ? '' : manca < 60 ? ' · meno di un minuto' : ' · circa ' + Math.round(manca / 60) + ' min';
-  $('passaggio').querySelector('b').textContent = (capo ? 'Mando il film a ' + nomeAltro() : 'Arriva il film da ' + nomeAltro()) + ': ' + Math.floor(p * 100) + '%' + quanto;
+  $('passaggio').querySelector('.nota').textContent = arrivo && !arrivo.diretto ? 'Resta qui, con lo schermo acceso.' : 'Restate tutti e due qui, con lo schermo acceso.';
+  $('passaggio').querySelector('b').textContent = (arrivo ? 'Arriva il film da ' + (arrivo.diretto ? nomeAltro() : 'Google Drive') : 'Mando il film a ' + nomeAltro()) + ': ' + Math.floor(p * 100) + '%' + quanto;
   $('passaggio').querySelector('i').style.width = p * 100 + '%';
 }
 $('elimina').onclick = () => {
-  rifiutato = st.film ? st.film.firma : ''; fileMio = null; arrivo = null; carica(); chiamaScrivano().postMessage({ k: 'svuota' });
+  rifiutato = st.film ? st.film.firma : ''; fileMio = null; arrivo = null; suDisco = false; carica(); chiamaScrivano().postMessage({ k: 'svuota' });
   riga('Film eliminato da questo telefono.'); disegna();
 };
 
@@ -613,28 +681,31 @@ function disegna() {
   $('via').innerHTML = st.play || st.perche === 'carica' ? ICONE.pausa : ICONE.play;
   $('via').setAttribute('aria-label', st.play ? 'Pausa' : 'Play');
   const f = st.film, serve = !pronto || scelgo;
-  $('cambiaFilm').hidden = !capo || serve;
-  $('elimina').hidden = capo || !(f && f.tipo === 'file' && pronto && scrivano);
-  if (!arrivo && !(capo && altro.qui && !altro.pronto && inviato > 0 && inviato < 1)) $('passaggio').hidden = true;
+  const inArrivo = !!arrivo && !scelgo, negato = !!f && f.tipo === 'drive' && rifiutato === f.firma && !fileMio;
+  $('cambiaFilm').hidden = !capo || (serve && !inArrivo);
+  $('elimina').hidden = !(f && pronto && suDisco);
+  $('riprovaDrive').hidden = !negato; $('daAltro').hidden = !negato || capo || !altro.pronto; $('daAltro').textContent = 'Fattelo mandare da ' + nomeAltro();
+  if (!arrivo && !(capo && spedisco && altro.qui && !altro.pronto && inviato > 0 && inviato < 1)) $('passaggio').hidden = true;
   $('scegli').hidden = !serve;
-  $('daDrive').hidden = !capo;
-  $('daFile').hidden = !capo && !(f && f.tipo === 'file');
+  $('daDrive').hidden = !capo || inArrivo;
+  $('daFile').hidden = capo ? inArrivo : !(f && f.tipo !== 'link');
   if (serve) {
-    const rotto = f && !scelgo && !$('erroreFilm').hidden, suo = f && f.tipo === 'file' && !fileMio;
-    $('titoloScelta').textContent = scelgo ? 'Che film guardiamo?' : rotto ? 'Il film non si apre' : suo ? (capo ? 'Scegli di nuovo il film' : rifiutato === f.firma ? 'Manca il film su questo telefono' : 'Il film sta arrivando') : f ? 'Carico il film…' : capo ? 'Che film guardiamo?' : altro.qui ? nomeAltro() + ' sta scegliendo il film' : 'Aspetto ' + (altro.nome || 'chi ti ha invitato');
+    const rotto = f && !scelgo && !$('erroreFilm').hidden, suo = f && f.tipo !== 'link' && !fileMio;
+    $('titoloScelta').textContent = scelgo ? 'Che film guardiamo?' : negato && rotto ? 'Google Drive non dà il film' : rotto ? 'Il film non si apre' : suo ? (capo && f.tipo === 'file' ? 'Scegli di nuovo il film' : rifiutato === f.firma ? 'Manca il film su questo telefono' : 'Il film sta arrivando') : f ? 'Carico il film…' : capo ? 'Che film guardiamo?' : altro.qui ? nomeAltro() + ' sta scegliendo il film' : 'Aspetto ' + (altro.nome || 'chi ti ha invitato');
     $('notaScelta').textContent = suo ? '«' + f.nome + '»' : '';
     $('notaFile').hidden = !capo;
     $('prendiFile').className = capo ? 'pieno' : 'vuoto';
     $('prendiFile').textContent = capo ? 'Scegli il film dal telefono' : 'Ce l\'ho già: lo scelgo io';
   }
   const chi = $('altro');
-  chi.classList.toggle('qui', altro.qui);
-  chi.querySelector('span').textContent = altro.qui ? nomeAltro() + (altro.pronto || !f ? '' : ' (film non pronto)') + (altro.mic ? '' : ' (microfono spento)') : 'Sei solo in sala';
+  chi.classList.toggle('qui', altro.qui && !buco);
+  chi.querySelector('span').textContent = altro.qui ? nomeAltro() + (buco ? ' (mi ricollego…)' : (altro.pronto || !f ? '' : inviato > 0 && inviato < 1 ? ' (film al ' + Math.floor(inviato * 100) + '%)' : ' (film non pronto)') + (altroZitto ? ' (muto)' : altro.mic ? '' : ' (microfono spento)')) : 'Sei solo in sala';
   $('invita').hidden = altro.qui || !capo;
   $('barra').disabled = !capo;
   document.body.classList.toggle('ospite', !capo);
   cartelloStato();
-  for (const b of document.querySelectorAll('.mic')) { b.innerHTML = micAcceso ? ICONE.mic : ICONE.muto; b.classList.toggle('spento', !micAcceso); b.setAttribute('aria-label', micAcceso ? 'Spegni il microfono' : 'Accendi il microfono'); }
+  for (const b of document.querySelectorAll('.mic')) { b.innerHTML = parlo() ? ICONE.mic : ICONE.muto; b.classList.toggle('spento', !parlo()); b.setAttribute('aria-label', parlo() ? 'Spegni il microfono' : 'Accendi il microfono'); }
+  for (const b of document.querySelectorAll('.zitto')) { b.hidden = !capo || !altro.qui; b.classList.toggle('spento', altroZitto); b.textContent = b.closest('.alto') ? (altroZitto ? 'Riattiva ' : 'Muta ') + nomeAltro() : altroZitto ? 'Togli muto' : 'Muta'; b.setAttribute('aria-label', (altroZitto ? 'Riaccendi' : 'Spegni') + ' il microfono di ' + nomeAltro()); }
 }
 
 /* ---------- chat ---------- */
@@ -666,22 +737,36 @@ $('invita').onclick = async () => {
 
 /* ---------- microfono ---------- */
 let mio = null, micAcceso = false, muta = null;
+let bloccato = false, altroZitto = false;   // bloccato: chi ha i comandi ha spento il mio microfono; altroZitto: io ho spento il suo
+const parlo = () => micAcceso && !bloccato;
+function aggiornaMic() { if (mio) mio.getAudioTracks()[0].enabled = parlo(); manda({ k: 'mic', on: parlo() }); disegna(); }
+function zittisci() {
+  altroZitto = !altroZitto; voce.muted = altroZitto;   // il silenzio vale subito qui, anche prima che l'altro telefono risponda
+  manda({ k: 'zitto', on: altroZitto }); disegna();
+}
+for (const b of document.querySelectorAll('.zitto')) b.onclick = zittisci;
+function bloccaMic(on) {
+  if (capo || on === bloccato) return;
+  bloccato = on; aggiornaMic();
+  riga(on ? nomeAltro() + ' ti ha spento il microfono' : micAcceso ? nomeAltro() + ' ti ha riacceso il microfono' : 'Ora puoi riaccendere il microfono');
+}
 function tracciaMuta() { if (!muta) { const c = new (window.AudioContext || window.webkitAudioContext)(); muta = c.createMediaStreamDestination().stream; } return muta; }
 async function prendiMicrofono() {
   try {
     const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     mio = s; micAcceso = true;
-    const t = s.getAudioTracks()[0];
+    const t = s.getAudioTracks()[0]; t.enabled = parlo();
     const pc = chiamata && chiamata.peerConnection, inv = pc && pc.getSenders().find((x) => x.track === null || x.track.kind === 'audio');
     if (inv) await inv.replaceTrack(t);
     return true;
   } catch (e) { micAcceso = false; return false; }
 }
 async function premiMic() {
+  if (bloccato) return cartello('Il microfono te l\'ha spento ' + nomeAltro(), 2500);
   if (!mio || mio.getAudioTracks()[0].readyState === 'ended') {
     if (!(await prendiMicrofono())) riga('Il microfono è bloccato: va permesso nelle impostazioni del browser per questo sito.');
-  } else { micAcceso = !micAcceso; mio.getAudioTracks()[0].enabled = micAcceso; }
-  manda({ k: 'mic', on: micAcceso }); disegna();
+  } else micAcceso = !micAcceso;
+  aggiornaMic();
 }
 for (const b of document.querySelectorAll('.mic')) b.onclick = premiMic;
 
@@ -729,12 +814,12 @@ function avvisaRete() {
 }
 function apri(c) {
   if (filo && filo !== c) { const vecchio = filo; filo = null; vecchio.close(); }
-  filo = c;
+  filo = c; aspettaRitorno();
   const via = () => {
     apriCanale(c); invio++;
     ultimo = Date.now(); ritardoMin = Infinity;
     for (let i = 0; i < 6; i++) setTimeout(() => manda({ k: 'ping', t: Date.now() }), i * 250);
-    manda({ k: 'ciao', nome: mem.nome, mic: micAcceso });
+    manda({ k: 'ciao', nome: mem.nome, mic: parlo(), zitto: capo && altroZitto });
     setTimeout(() => { if (capo) manda({ k: 'stato', st }); dichiara(); }, 1700);   // dopo aver misurato la differenza tra i due orologi
     if (posto === 'b') ascolta(peer.call(idPosto('a'), mio || tracciaMuta()));
   };
@@ -753,31 +838,47 @@ function arriva(m) {
   ultimo = Date.now();
   if (m.k === 'ping') return manda({ k: 'pong', t: m.t, qui: Date.now() });
   if (m.k === 'pong') { const giro = Date.now() - m.t; if (giro <= ritardoMin + 5) { ritardoMin = Math.min(giro, ritardoMin); scarto = m.qui + giro / 2 - Date.now(); } return; }
-  if (m.k === 'ciao') { const nuovo = !altro.qui; altro = { ...altro, nome: String(m.nome || '').slice(0, 24), mic: m.mic, qui: true, pronto: false }; salva({ altroNome: altro.nome }); if (nuovo) riga(nomeAltro() + ' è in sala'); return disegna(); }
+  if (m.k === 'addio') { const f = filo; perso(true); if (f) f.close(); return; }
+  if (m.k === 'zitto') return bloccaMic(!!m.on);
+  if (m.k === 'ciao') { clearTimeout(buco); buco = 0; bloccaMic(!!m.zitto); const nuovo = !altro.qui; altro = { ...altro, nome: String(m.nome || '').slice(0, 24), mic: m.mic, qui: true, pronto: !nuovo && altro.pronto }; salva({ altroNome: altro.nome }); if (nuovo) riga(nomeAltro() + ' è in sala'); return disegna(); }
   if (m.k === 'stato') return ricevi(m.st);
-  if (capo && m.k === 'voglio') { if (fileMio && st.film && st.film.firma === m.firma) { ritmo = null; mandaFilm(m.giro, +m.da || 0); } return; }
-  if (capo && m.k === 'preso') { if (!st.film || !st.film.dim) return; confermati = m.n; inviato = m.n / st.film.dim; return passaggio(m.n, st.film.dim); }
-  if (capo && m.k === 'basta') { invio++; inviato = 0; return disegna(); }
+  if (capo && m.k === 'voglio') { if (fileMio && st.film && st.film.firma === m.firma) { ritmo = null; spedisco = true; mandaFilm(m.giro, +m.da || 0); } return; }
+  if (capo && m.k === 'preso') { if (!st.film || !st.film.dim) return; confermati = m.n; inviato = m.n / st.film.dim; if (spedisco) passaggio(m.n, st.film.dim); return disegna(); }
+  if (capo && m.k === 'basta') { invio++; inviato = 0; spedisco = false; return disegna(); }
   if (capo && m.k === 'lento') { if (st.play) cambia({ play: false, pos: Math.max(0, Math.min(+m.pos || 0, v.duration || 0)), perche: 'carica', chi: 'b' }); return; }
   if (capo && m.k === 'scorre') { if (!st.play && st.perche === 'carica' && st.chi === 'b') cambia({ play: true }); return; }
   if (m.k === 'pronto') { if (m.errore && capo) riga('Sul telefono di ' + nomeAltro() + ': ' + String(m.errore).slice(0, 200)); altro.pronto = m.ok; altro.durata = m.durata; if (m.ok && pronto && Math.abs(m.durata - v.duration) > 3) riga('Attenzione: i due film hanno durata diversa. Usate lo stesso file.'); return disegna(); }
   if (m.k === 'mic') { altro.mic = m.on; return disegna(); }
   if (m.k === 'chat') return messaggio(String(m.t).slice(0, 1000), false);
 }
-function perso() {
+/* La linea puo' sparire qualche secondo senza che nessuno sia uscito: il film e' gia' su tutti e due i telefoni,
+   quindi va avanti mentre ci si ricollega. Solo dopo PAZIENZA, o se l'altro esce davvero ("addio"), ci si ferma. */
+const PAZIENZA = 35000;   // dall'ultimo segno di vita
+let buco = 0;
+function aspettaRitorno() { if (altro.qui && !buco) buco = setTimeout(uscito, Math.max(8000, PAZIENZA - (Date.now() - ultimo))); }
+function perso(saluto) {
   filo = null; invio++; canale = null;
   if (chiamata) { chiamata.close(); chiamata = null; voce.srcObject = null; }
-  if (altro.qui) {
-    altro.qui = false; altro.pronto = false; riga(nomeAltro() + ' è uscito dalla sala');
-    if (capo) { if (st.play || st.perche === 'carica') cambia({ play: false, pos: bersaglio(), perche: 'uscito' }); }
-    else { st = { ...st, play: false, pos: bersaglio() }; applica(); }
-  }
-  disegna(); if (posto === 'b') { clearTimeout(riprova); riprova = setTimeout(collega, 1500); }
+  if (saluto) uscito(); else aspettaRitorno();
+  disegna(); if (posto === 'b') { clearTimeout(riprova); riprova = setTimeout(collega, saluto ? 1500 : 400); }
 }
+function uscito() {
+  clearTimeout(buco); buco = 0;
+  if (!altro.qui) return;
+  altro.qui = false; altro.pronto = false; riga(nomeAltro() + ' è uscito dalla sala');
+  if (capo) { if (st.play || st.perche === 'carica') cambia({ play: false, pos: bersaglio(), perche: 'uscito' }); }
+  else { st = { ...st, play: false, pos: bersaglio() }; applica(); }
+  disegna();
+}
+let giroPrima = Date.now();
 setInterval(() => {
+  const ora = Date.now(), fermo = ora - giroPrima > 5000; giroPrima = ora;
+  if (fermo) ultimo = ora;   // era questo telefono a dormire, non l'altro a tacere
   if (!filo || !filo.open) return;
-  manda({ k: 'ping', t: Date.now() });
-  if (Date.now() - ultimo > (arrivo || (inviato > 0 && inviato < 1) ? 25000 : 9000) && document.visibilityState === 'visible') { const f = filo; perso(); f.close(); }
+  manda({ k: 'ping', t: ora });
+  const pc = filo.peerConnection, vivo = pc && /^(connected|completed)$/.test(pc.iceConnectionState);
+  const limite = arrivo || (inviato > 0 && inviato < 1) ? 30000 : vivo ? 20000 : 9000;
+  if (ora - ultimo > limite && document.visibilityState === 'visible') { const f = filo; perso(); f.close(); }
 }, 2000);
 setInterval(() => {   // la lucina accanto al nome quando l'altra persona parla
   let l = 0;
@@ -796,7 +897,7 @@ document.addEventListener('visibilitychange', async () => {
   if (peer && peer.disconnected && !peer.destroyed) peer.reconnect();
   voce.play().catch(() => {}); applica();
 });
-addEventListener('pagehide', () => { if (capo && pronto && st.film) salva({ pos: bersaglio() }); if (filo) filo.close(); });
+addEventListener('pagehide', () => { if (capo && pronto && st.film) salva({ pos: bersaglio() }); manda({ k: 'addio' }); });
 
 /* ---------- si entra ---------- */
 $('ingresso').onsubmit = async (e) => {
@@ -810,7 +911,7 @@ $('ingresso').onsubmit = async (e) => {
   const ok = await prendiMicrofono();
   $('atrio').hidden = true; $('sala').hidden = false;
   if (!ok) riga('Il microfono non è attivo: puoi vedere il film, ascoltare e scrivere. Per parlare tocca il microfono rosso.');
-  if (capo && mem.film && mem.film.tipo !== 'drive') {   // Drive non si riapre da solo: ogni apertura costa richieste a Google
+  if (capo && mem.film && (mem.film.tipo !== 'drive' || mem.film.firma)) {   // un film di Drive gia' scaricato si riapre dalla memoria, senza chiedere niente a Google
     st = { ...st, film: mem.film, pos: mem.pos || 0 }; carica(); }
   v.volume = 0.5; const regolabile = v.volume === 0.5; v.volume = 1;
   $('volume').hidden = !regolabile; audioFilm(); $('volume').style.setProperty('--p', '100%');
