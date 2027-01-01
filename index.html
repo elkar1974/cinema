@@ -250,20 +250,51 @@ const MEMORIA = 'cinema-per-due';
 let mem = {};
 try { mem = JSON.parse(localStorage.getItem(MEMORIA)) || {}; } catch (e) {}
 const salva = (cose) => { Object.assign(mem, cose); try { localStorage.setItem(MEMORIA, JSON.stringify(mem)); } catch (e) {} };
-const casuale = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((x) => 'abcdefghjkmnpqrstuvwxyz23456789'[x % 31]).join('');
+const LETTERE = 'abcdefghjkmnpqrstuvwxyz23456789', inLettere = (b) => [...b].map((x) => LETTERE[x % 31]).join('');
+const casuale = (n) => inLettere(crypto.getRandomValues(new Uint8Array(n)));
 
 /* ---------- la stanza: il codice sta nell'indirizzo, dopo il # ----------
-   Chi la crea ha i comandi: il suo indirizzo finisce con "-regia". L'invito ha solo il codice. */
+   Chi la crea ha i comandi: il suo indirizzo finisce con "-regia" e resta sempre quello.
+   L'invito ha un altro codice, che cambia ogni giorno (vedi piu' sotto): dall'invito non si risale alla stanza. */
 const pezzi = location.hash.match(/^#([a-z0-9]{8,40})(-regia)?$/);
-const stanza = pezzi ? pezzi[1] : (mem.capo && mem.stanza) || casuale(16);
-let capo = !pezzi || !!pezzi[2] || (mem.stanza === stanza && !!mem.capo);
+const mioInvito = !!pezzi && !pezzi[2] && !!mem.mia && (mem.inviti || []).includes(pezzi[1]);   // ho toccato un invito mandato da me: torno nella mia sala
+const stanza = pezzi && !mioInvito ? pezzi[1] : mem.mia || (mem.capo && mem.stanza) || casuale(16);
+let capo = !pezzi || !!pezzi[2] || mioInvito || (mem.stanza === stanza && !!mem.capo);
 if (stanza !== mem.stanza) salva({ stanza, film: null, pos: 0, chat: [] });
-salva({ capo });
+salva(capo ? { capo, mia: stanza } : { capo });
 if (!mem.gettone) salva({ gettone: casuale(20) });
 const mioIndirizzo = '#' + stanza + (capo ? '-regia' : '');
 history.replaceState(null, '', mioIndirizzo);
-const indirizzoInvito = location.href.split('#')[0] + '#' + stanza;
 addEventListener('hashchange', () => { if (location.hash !== mioIndirizzo) location.reload(); });
+
+/* ---------- l'invito: un link nuovo ogni giorno, da solo ----------
+   Nasce dalla stanza e dalla data, quindi e' uguale su tutti gli apparecchi di chi comanda e non va ricordato.
+   La sala ascolta solo sul codice del giorno: con un link di ieri si arriva in una sala vuota. */
+const CAMBIO = 6;   // il giorno comincia alle 6 del mattino, cosi' la serata puo' passare la mezzanotte
+let codice = capo ? '' : stanza, oggi = { giorno: '', codice: '' }, visto = 0;   // codice: dove ci si trova adesso; visto: ultimo messaggio dell'altro telefono
+function giornoInvito() { const d = new Date(); if (d.getHours() < CAMBIO) d.setDate(d.getDate() - 1); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].join('-'); }
+async function invitoDiOggi() {
+  const giorno = giornoInvito();
+  if (oggi.giorno !== giorno) {
+    const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('invito:' + giorno + ':' + stanza)));
+    oggi = { giorno, codice: inLettere(d.slice(0, 16)) };
+    salva({ inviti: [...(mem.inviti || []).filter((x) => x !== oggi.codice), oggi.codice].slice(-60) });
+  }
+  return oggi.codice;
+}
+/* Dopo le 6 la sala passa al link nuovo. Se siete ancora insieme aspetta: cambia quando l'altro telefono tace da dieci minuti, o se si tocca Invita. */
+async function rinnovaInvito(subito) {
+  const nuovo = await invitoDiOggi();
+  if (!capo || posto !== 'a' || codice === nuovo || (!subito && Date.now() - visto < 600000)) return;
+  const f = filo; if (f || altro.qui) perso(true); if (f) f.close();
+  codice = nuovo; posto = ''; peer.destroy(); prendiPosto(['a', 'b']);
+}
+if (capo) {
+  invitoDiOggi().catch(() => {});
+  const guarda = () => { if (!$('sala').hidden) rinnovaInvito().catch(() => {}); };
+  setInterval(guarda, 20000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') guarda(); });
+}
 
 $('benvenuto').textContent = capo ? 'La tua sala: il film lo comandi tu.' : 'Ti aspettano in sala: scrivi il tuo nome ed entra.';
 document.body.classList.toggle('ospite', !capo);
@@ -514,7 +545,7 @@ let dalPc = null, codicePc = '', altriModi = false, leggo = null;   // dalPc: nu
 const daGuardare = () => (dalPc || []).filter((x) => !(mem.aperti || []).includes(x.n)).length;
 if (capo && mem.dalPc && mem.dalPc.stanza === stanza) dalPc = mem.dalPc.film;
 async function preparaCodice() {
-  const LETTERE = 'abcdefghjkmnpqrstuvwxyz23456789', d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('film-dal-pc:' + stanza)));
+  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('film-dal-pc:' + stanza)));
   const n = [...d.slice(0, 11)].map((x) => x % 31);
   n.push(n.reduce((s, x, i) => s + (i + 1) * x, 0) % 31);   // l'ultima lettera fa da controllo
   codicePc = n.map((x) => LETTERE[x]).join('');
@@ -769,7 +800,7 @@ function disegna() {
   if (serve) {
     const rotto = f && !scelgo && !$('erroreFilm').hidden, suo = f && f.tipo !== 'link' && !fileMio;
     $('titoloScelta').textContent = scelgo ? 'Che film guardiamo?' : negato && rotto ? 'Google Drive non dà il film' : rotto ? 'Il film non si apre' : suo ? (capo && f.tipo === 'file' ? 'Scegli di nuovo il film' : rifiutato === f.firma ? 'Manca il film su questo telefono' : 'Il film sta arrivando') : f ? 'Carico il film…' : capo ? 'Che film guardiamo?' : altro.qui ? nomeAltro() + ' sta scegliendo il film' : 'Aspetto ' + (altro.nome || 'chi ti ha invitato');
-    $('notaScelta').textContent = suo ? '«' + f.nome + '»' : '';
+    $('notaScelta').textContent = suo ? '«' + f.nome + '»' : !capo && !altro.qui ? 'Ogni invito vale fino alle 6 del mattino. Se il tuo è di un altro giorno, fattene mandare uno nuovo.' : '';
     $('notaFile').hidden = !capo;
     $('prendiFile').className = capo && !scelta ? 'pieno' : 'vuoto';
     $('prendiFile').textContent = capo ? 'Scegli il film dal telefono' : 'Ce l\'ho già: lo scelgo io';
@@ -828,8 +859,11 @@ $('apriChat').onclick = () => { document.body.classList.add('chat'); letti(); na
 $('chiudiChat').onclick = () => { document.body.classList.remove('chat'); nascondi(); };
 
 $('invita').onclick = async () => {
-  if (navigator.share && TOCCO) { try { await navigator.share({ title: 'Cinema per due', text: 'Guardiamo un film insieme? Entra da qui:', url: indirizzoInvito }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-  try { await navigator.clipboard.writeText(indirizzoInvito); riga("Invito copiato: incollalo in un messaggio."); } catch (e) { riga('Manda questo indirizzo: ' + indirizzoInvito); }
+  if (oggi.giorno !== giornoInvito()) await invitoDiOggi();
+  const url = location.href.split('#')[0] + '#' + oggi.codice;
+  rinnovaInvito(true).catch(() => {});   // la sala deve ascoltare proprio sul link che sto mandando
+  if (navigator.share && TOCCO) { try { await navigator.share({ title: 'Cinema per due', text: 'Guardiamo un film insieme? Il link vale fino alle 6 del mattino. Entra da qui:', url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(url); riga("Invito copiato: incollalo in un messaggio. Vale fino alle 6 del mattino."); } catch (e) { riga('Manda questo indirizzo, vale fino alle 6 del mattino: ' + url); }
 };
 
 /* ---------- microfono ---------- */
@@ -869,7 +903,7 @@ for (const b of document.querySelectorAll('.mic')) b.onclick = premiMic;
 
 /* ---------- collegamento diretto tra i due telefoni ---------- */
 let peer = null, filo = null, chiamata = null, ultimo = 0, riprova = 0;
-const idPosto = (p) => 'cinema-' + stanza + '-' + p;
+const idPosto = (p) => 'cinema-' + codice + '-' + p;
 const RETE = window.CINEMA_PROVA || {};
 const manda = (m) => { if (filo && filo.open) try { filo.send(m); } catch (e) {} };
 
@@ -932,7 +966,7 @@ function ascolta(c) {
   c.on('stream', (s) => { voce.srcObject = s; voce.play().catch(() => { $('sblocca').hidden = false; }); });
 }
 function arriva(m) {
-  ultimo = Date.now();
+  ultimo = visto = Date.now();
   if (m.k === 'ping') return manda({ k: 'pong', t: m.t, qui: Date.now() });
   if (m.k === 'pong') { const giro = Date.now() - m.t; if (giro <= ritardoMin + 5) { ritardoMin = Math.min(giro, ritardoMin); scarto = m.qui + giro / 2 - Date.now(); } return; }
   if (m.k === 'addio') { const f = filo; perso(true); if (f) f.close(); return; }
@@ -1014,6 +1048,7 @@ $('ingresso').onsubmit = async (e) => {
   $('volume').hidden = !regolabile; audioFilm(); $('volume').style.setProperty('--p', '100%');
   $('intero').hidden = TELEFONO || !document.fullscreenEnabled;
   tieniAcceso(); disposizione(); disegna(); mostra();
+  if (capo) codice = await invitoDiOggi();
   prendiPosto(capo ? ['a', 'b'] : ['b']);
 };
 /* il muto del film vale solo per questo telefono e non tocca la voce */
