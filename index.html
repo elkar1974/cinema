@@ -86,13 +86,14 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border:0;border-radiu
 .msg{max-width:82%;width:fit-content;background:#3a1019;border-radius:16px 16px 16px 4px;padding:8px 13px;margin:0 0 8px;overflow-wrap:anywhere;white-space:pre-wrap}
 .msg.mio{margin-left:auto;background:var(--crema);color:#2c060d;border-radius:16px 16px 4px 16px}
 .msg.info{max-width:none;width:auto;background:none;color:var(--piano);text-align:center;font-size:15px;padding:2px}
+#svuotaChat{display:block;margin:0 auto}#svuotaChat[hidden]{display:none}
 #scrivi{flex:none;display:flex;gap:8px;padding:9px 12px calc(env(safe-area-inset-bottom) + 9px);border-top:1px solid var(--riga)}
 #scrivi .campo{border-radius:26px;flex:1}#scrivi .tasto{width:52px;height:52px;background:var(--crema);color:#3a0711}
 .tastiera #scrivi{padding-bottom:9px}
 #chiudiChat,.solo-orizz{display:none}
 /* con la tastiera aperta: film piu' piccolo; mentre si scrivono link e chiave si vedono solo le caselle */
 .tastiera:not(.orizz) #schermo{max-height:calc(var(--alto)*.36)}
-.compila #schermo,.compila .persone,.compila #scrivi,.compila #daFile,.compila #daPc,.compila #chat,.compila #cambiaFilm,.compila #passaggio{display:none}
+.compila #schermo,.compila .persone,.compila #scrivi,.compila #daFile,.compila #daPc,.compila #chat,.compila #svuotaChat,.compila #cambiaFilm,.compila #passaggio{display:none}
 .compila #sotto{padding-top:env(safe-area-inset-top)}
 .ospite .centro .tasto{display:none}.ospite #barra{pointer-events:none}
 .ospite #barra::-webkit-slider-thumb{opacity:0}.ospite #barra::-moz-range-thumb{opacity:0}
@@ -210,6 +211,7 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border:0;border-radiu
         </section>
       </div>
       <div id="chat" aria-live="polite"></div>
+      <button class="piccolo" id="svuotaChat" hidden>Svuota la chat</button>
     </div>
     <form id="scrivi">
       <input class="campo" id="testo" maxlength="1000" placeholder="Scrivi un messaggio" aria-label="Messaggio" autocomplete="off" enterkeyhint="send">
@@ -338,7 +340,7 @@ function cartelloStato() {
 }
 
 /* ---------- lo stato del film: lo decide solo chi ha i comandi, l'altro telefono lo segue ---------- */
-let st = { film: null, play: false, pos: 0, t: Date.now(), chi: '', perche: '' };
+let st = { film: null, play: false, pos: 0, t: Date.now(), chi: '', perche: '', pulita: mem.pulita || 0 };   // pulita: quando chi comanda ha svuotato la chat
 let posto = '', altro = { nome: mem.altroNome || '', qui: false, pronto: false, durata: 0, mic: true };
 let fileMio = null, pronto = false, scarto = 0, ritardoMin = Infinity;
 const nomeAltro = () => altro.nome || "L'altra persona";
@@ -346,6 +348,7 @@ const bersaglio = () => { const b = st.play ? st.pos + Math.max(0, Date.now() - 
 
 function cambia(cose) {
   if (!capo) return;
+  if (cose.film && qualeFilm(cose.film) !== qualeFilm(st.film)) pulisciChat();   // film nuovo, chat nuova
   st = { ...st, perche: '', chi: posto, ...cose, t: Date.now() };
   manda({ k: 'stato', st }); salva({ pos: st.pos });
   applica(); disegna();
@@ -354,6 +357,7 @@ function ricevi(nuovo) {
   if (capo) return;
   const filmDiverso = JSON.stringify(nuovo.film) !== JSON.stringify(st.film);
   st = { ...nuovo, t: nuovo.t - scarto };
+  seguiPulizia(nuovo.pulita);
   if (filmDiverso) { fileMio = null; arrivo = null; suDisco = false; rifiutato = ''; viaAltro = ''; carica(); }
   applica(); disegna(); chiediFilm();
 }
@@ -625,7 +629,7 @@ async function chiediFilm() {
   if (arrivo && arrivo.firma === f.firma) {
     if (!diretto) {
       if (arrivo.scarica) { if (Date.now() - arrivo.t > 20000) arrivo.stop.abort(); return; }
-      if (arrivo.aperto && Date.now() - arrivo.t > 2500) scaricaDaDrive(arrivo);
+      if (arrivo.aperto && arrivo.attesi < arrivo.dim && Date.now() - arrivo.t > 2500) scaricaDaDrive(arrivo);   // arrivato tutto: manca solo di salvarlo
       return;
     }
     if (Date.now() - arrivo.t < 8000 || !arrivo.aperto) return;
@@ -774,6 +778,7 @@ function disegna() {
   chi.classList.toggle('qui', altro.qui && !buco);
   chi.querySelector('span').textContent = altro.qui ? nomeAltro() + (buco ? ' (mi ricollego…)' : (altro.pronto || !f ? '' : inviato > 0 && inviato < 1 ? ' (film al ' + Math.floor(inviato * 100) + '%)' : ' (film non pronto)') + (altroZitto ? ' (muto)' : altro.mic ? '' : ' (microfono spento)')) : 'Sei solo in sala';
   $('invita').hidden = altro.qui || !capo;
+  $('svuotaChat').hidden = !capo || !(mem.chat || []).length;
   $('barra').disabled = !capo;
   document.body.classList.toggle('ospite', !capo);
   cartelloStato();
@@ -787,10 +792,29 @@ const chatVisibile = () => !document.body.classList.contains('orizz') || documen
 function letti() { daLeggere = 0; $('nuovi').hidden = true; }
 function bolla(testo, tipo) { const d = document.createElement('div'); d.className = 'msg ' + (tipo || ''); d.textContent = testo; $('chat').append(d); $('scorri').scrollTop = $('scorri').scrollHeight; }
 const riga = (t) => bolla(t, 'info');
-for (const m of mem.chat || []) bolla(m[1], m[0] ? 'mio' : '');
+/* I messaggi restano su ogni telefono solo per la serata, cosi' non si perdono se la sala si riapre a meta' film.
+   Vanno via da soli quando si apre un altro film o dopo SERATA dall'ultimo messaggio. */
+const SERATA = 6 * 3600000, qualeFilm = (f) => f ? f.url || f.firma || '' : '';
+function viaMessaggi() { salva({ chat: [] }); for (const m of document.querySelectorAll('#chat .msg:not(.info)')) m.remove(); letti(); }
+function pulisciChat() { st.pulita = Date.now(); salva({ pulita: st.pulita }); viaMessaggi(); }
+function chatVecchia() { if ((mem.chat || []).length && !(Date.now() - mem.chatOra < SERATA)) { viaMessaggi(); return true; } }
+function seguiPulizia(q) { if (q && q !== mem.pulita) { salva({ pulita: q }); viaMessaggi(); } }   // vale anche se quando l'ha svuotata non ero in sala
+let mostrata = false;
+function mostraChat() { if (mostrata) return; mostrata = true; for (const m of mem.chat || []) bolla(m[1], m[0] ? 'mio' : ''); }
+chatVecchia(); if (capo) mostraChat();   // l'ospite aspetta il "ciao" di chi comanda: prima non sa se la chat e' stata svuotata
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && chatVecchia()) disegna(); });
+let sicuro = 0;
+function chiediSicuro(si) { clearTimeout(sicuro); sicuro = si ? setTimeout(chiediSicuro, 4000) : 0; $('svuotaChat').textContent = si ? 'Tocca ancora per svuotarla' : 'Svuota la chat'; }
+$('svuotaChat').onclick = () => {
+  if (!sicuro) return chiediSicuro(true);
+  chiediSicuro(false); $('chat').replaceChildren(); pulisciChat(); manda({ k: 'stato', st: { ...st, pos: bersaglio(), t: Date.now() } });
+  riga(altro.qui ? 'Chat svuotata, anche sul telefono di ' + nomeAltro() + '.' : 'Chat svuotata. Sul telefono di ' + nomeAltro() + ' si svuota appena rientra.'); disegna();
+};
 function messaggio(testo, mio) {
   bolla(testo, mio ? 'mio' : '');
-  salva({ chat: [...(mem.chat || []), [mio ? 1 : 0, testo]].slice(-100) });
+  salva({ chat: [...(mem.chat || []), [mio ? 1 : 0, testo]].slice(-100), chatOra: Date.now() });
+  $('svuotaChat').hidden = !capo;
+  $('scorri').scrollTop = $('scorri').scrollHeight;
   if (!mio && !chatVisibile()) { daLeggere++; $('nuovi').textContent = daLeggere; $('nuovi').hidden = false; }
 }
 $('scrivi').onsubmit = (e) => {
@@ -892,7 +916,7 @@ function apri(c) {
     apriCanale(c); invio++;
     ultimo = Date.now(); ritardoMin = Infinity;
     for (let i = 0; i < 6; i++) setTimeout(() => manda({ k: 'ping', t: Date.now() }), i * 250);
-    manda({ k: 'ciao', nome: mem.nome, mic: parlo(), zitto: capo && altroZitto });
+    manda({ k: 'ciao', nome: mem.nome, mic: parlo(), zitto: capo && altroZitto, pulita: capo ? st.pulita : 0 });
     setTimeout(() => { if (capo) manda({ k: 'stato', st }); dichiara(); }, 1700);   // dopo aver misurato la differenza tra i due orologi
     if (posto === 'b') ascolta(peer.call(idPosto('a'), mio || tracciaMuta()));
   };
@@ -913,7 +937,7 @@ function arriva(m) {
   if (m.k === 'pong') { const giro = Date.now() - m.t; if (giro <= ritardoMin + 5) { ritardoMin = Math.min(giro, ritardoMin); scarto = m.qui + giro / 2 - Date.now(); } return; }
   if (m.k === 'addio') { const f = filo; perso(true); if (f) f.close(); return; }
   if (m.k === 'zitto') return bloccaMic(!!m.on);
-  if (m.k === 'ciao') { clearTimeout(buco); buco = 0; bloccaMic(!!m.zitto); const nuovo = !altro.qui; altro = { ...altro, nome: String(m.nome || '').slice(0, 24), mic: m.mic, qui: true, pronto: !nuovo && altro.pronto }; salva({ altroNome: altro.nome }); if (nuovo) riga(nomeAltro() + ' è in sala'); return disegna(); }
+  if (m.k === 'ciao') { if (!capo) { seguiPulizia(m.pulita); mostraChat(); } clearTimeout(buco); buco = 0; bloccaMic(!!m.zitto); const nuovo = !altro.qui; altro = { ...altro, nome: String(m.nome || '').slice(0, 24), mic: m.mic, qui: true, pronto: !nuovo && altro.pronto }; salva({ altroNome: altro.nome }); if (nuovo) riga(nomeAltro() + ' è in sala'); return disegna(); }
   if (m.k === 'stato') return ricevi(m.st);
   if (capo && m.k === 'voglio') { if (fileMio && st.film && st.film.firma === m.firma) { ritmo = null; spedisco = true; mandaFilm(m.giro, +m.da || 0); } return; }
   if (capo && m.k === 'preso') { if (!st.film || !st.film.dim) return; confermati = m.n; inviato = m.n / st.film.dim; if (spedisco) passaggio(m.n, st.film.dim); return disegna(); }
