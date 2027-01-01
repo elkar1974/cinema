@@ -92,12 +92,19 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border:0;border-radiu
 #chiudiChat,.solo-orizz{display:none}
 /* con la tastiera aperta: film piu' piccolo; mentre si scrivono link e chiave si vedono solo le caselle */
 .tastiera:not(.orizz) #schermo{max-height:calc(var(--alto)*.36)}
-.compila #schermo,.compila .persone,.compila #scrivi,.compila #daFile,.compila #chat,.compila #cambiaFilm,.compila #passaggio{display:none}
+.compila #schermo,.compila .persone,.compila #scrivi,.compila #daFile,.compila #daPc,.compila #chat,.compila #cambiaFilm,.compila #passaggio{display:none}
 .compila #sotto{padding-top:env(safe-area-inset-top)}
 .ospite .centro .tasto{display:none}.ospite #barra{pointer-events:none}
 .ospite #barra::-webkit-slider-thumb{opacity:0}.ospite #barra::-moz-range-thumb{opacity:0}
 #passaggio{background:#3a1019;border-radius:14px;padding:12px 14px;margin:0 0 14px}#passaggio b{display:block;margin-bottom:9px}#passaggio div{height:10px;border-radius:5px;background:#0d0306;overflow:hidden}#passaggio i{display:block;height:100%;width:0;background:var(--crema);border-radius:5px;transition:width .3s}#passaggio .nota{margin:9px 0 0}
 .piccolo{color:var(--crema);text-decoration:underline;min-height:44px;padding:0;font-size:15px}
+#daPc{margin:12px 0 4px}
+.filmPc{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;text-align:left;background:#3a1019;border-radius:14px;padding:11px 15px;margin:0 0 9px}
+.filmPc span{flex:1;font-weight:650;font-size:18px;line-height:1.25;overflow-wrap:anywhere}.filmPc small{display:block;font-weight:400;font-size:14px;color:var(--piano)}
+.filmPc svg{flex:none}.filmPc.scelto{outline:2px solid var(--crema);outline-offset:-2px}
+.filmPc b{flex:none;background:var(--crema);color:#3a0711;border-radius:11px;font-size:13px;padding:2px 9px}
+#codicePc{background:#0d0306;border:1.5px solid #8a5a60;border-radius:14px;padding:12px 15px;margin:8px 0}
+#codicePc b{display:block;font:700 25px/1.3 ui-monospace,Consolas,monospace;letter-spacing:.06em;-webkit-user-select:all;user-select:all}
 
 /* --- telefono girato: solo il film --- */
 .orizz #schermo{position:absolute;inset:0;margin:0;max-height:none;aspect-ratio:auto}
@@ -179,6 +186,11 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border:0;border-radiu
         <div class="errore" id="erroreFilm" hidden></div>
         <button class="pieno" id="riprovaDrive" hidden>Riprova da Drive</button>
         <button class="vuoto" id="daAltro" style="margin:10px 0" hidden></button>
+        <div id="daPc" hidden>
+          <div id="filmPc"></div>
+          <div id="codicePc" hidden><h3>Film dal PC</h3><p class="nota" style="margin:0 0 6px">Scrivi questo codice nel programmino sul PC, una volta sola. Poi i film compaiono qui da soli.</p><b></b></div>
+          <button class="piccolo" id="altriModi" hidden>Altri modi per aprire un film</button>
+        </div>
         <div id="daFile">
           <p class="nota" id="notaFile">Scegli un video che hai sul telefono: la stanza lo manda da sola all'altra persona.</p>
           <button class="pieno" id="prendiFile">Scegli il film dal telefono</button>
@@ -434,7 +446,7 @@ function carica() {
   if (f && f.tipo !== 'link' && fileMio) src = urlFile = URL.createObjectURL(fileMio);
   if (f && f.tipo === 'link') src = f.url;
   if (src) { v.src = src; v.load(); } else { v.removeAttribute('src'); v.load(); }
-  if (capo) salva({ film: f });
+  if (capo) { salva({ film: f }); elencoPc(); }
   dichiara(); disegna();
 }
 v.addEventListener('loadedmetadata', () => {
@@ -489,6 +501,61 @@ $('usaLink').onclick = async () => {
   if (/\.(mkv|avi|wmv)([?#]|$)/i.test(t)) riga('Attenzione: questo film non è un MP4. Su iPhone potrebbe non aprirsi.');
   fileMio = null; arrivo = null; suDisco = false; inviato = 0; invio++; cambia({ film: { tipo: 'link', url: t }, play: false, pos: 0 }); carica();
 };
+
+/* ---------- i film caricati dal PC ----------
+   Il programmino sul PC scrive l'elenco nello spazio di Cloudflare, in un file che ha per nome il codice mostrato qui.
+   Il codice nasce dalla stanza: se il telefono perde la memoria, dall'icona nella Home torna uguale. Lo vede solo chi ha i comandi. */
+const SPAZIO = (window.CINEMA_PROVA || {}).spazio || 'https://pub-e4ac44a058a848f4a9d8c5cda9963b4b.r2.dev';
+let dalPc = null, codicePc = '', altriModi = false, leggo = null;   // dalPc: null finche' il PC non e' collegato
+const daGuardare = () => (dalPc || []).filter((x) => !(mem.aperti || []).includes(x.n)).length;
+if (capo && mem.dalPc && mem.dalPc.stanza === stanza) dalPc = mem.dalPc.film;
+async function preparaCodice() {
+  const LETTERE = 'abcdefghjkmnpqrstuvwxyz23456789', d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('film-dal-pc:' + stanza)));
+  const n = [...d.slice(0, 11)].map((x) => x % 31);
+  n.push(n.reduce((s, x, i) => s + (i + 1) * x, 0) % 31);   // l'ultima lettera fa da controllo
+  codicePc = n.map((x) => LETTERE[x]).join('');
+  $('codicePc').querySelector('b').textContent = codicePc.toUpperCase().replace(/(.{4})(?=.)/g, '$1-');
+  leggiDalPc(); disegna();
+}
+function leggiDalPc() {
+  if (!codicePc || leggo) return;
+  const s = leggo = document.createElement('script');
+  s.src = SPAZIO + '/elenco-' + codicePc + '.js?' + Date.now();
+  s.onload = s.onerror = () => { s.remove(); clearTimeout(t); if (leggo === s) leggo = null; };   // se non arriva resta l'elenco di prima
+  const t = setTimeout(s.onerror, 15000);
+  document.head.append(s);
+}
+window.filmDalPc = (voci) => {
+  if (!Array.isArray(voci)) return;
+  const film = voci.filter((x) => x && typeof x.n === 'string' && x.n && typeof x.t === 'string').map((x) => ({ n: x.n.slice(0, 300), t: x.t.slice(0, 120), d: +x.d || 0, q: +x.q || 0 })).sort((a, b) => b.q - a.q);
+  if (dalPc && JSON.stringify(film) === JSON.stringify(dalPc)) return;
+  dalPc = film; salva({ dalPc: { stanza, film }, aperti: (mem.aperti || []).filter((n) => film.some((x) => x.n === n)) });
+  elencoPc(); disegna();
+};
+const linkPc = (x) => SPAZIO + '/' + x.n.split('/').map(encodeURIComponent).join('/');
+function elencoPc() {
+  const righe = (dalPc || []).map((x) => {
+    const b = document.createElement('button'), s = document.createElement('span'), p = document.createElement('small'), mio = !!st.film && st.film.url === linkPc(x);
+    b.className = 'filmPc' + (mio ? ' scelto' : ''); s.textContent = x.t;
+    p.textContent = mio ? 'In sala adesso' : (x.d >= 1e8 ? (x.d / 1e9).toFixed(1).replace('.', ',') + ' GB' : Math.max(1, Math.round(x.d / 1e6)) + ' MB'); s.append(p); b.append(s);
+    if (!(mem.aperti || []).includes(x.n)) { const n = document.createElement('b'); n.textContent = 'Nuovo'; b.append(n); }
+    b.insertAdjacentHTML('beforeend', ICONE.play);
+    b.onclick = () => apriDalPc(x);
+    return b;
+  });
+  if (dalPc && !righe.length) { const p = document.createElement('p'); p.className = 'nota'; p.textContent = 'Nessun film per ora: caricane uno dal PC e compare qui.'; righe.push(p); }
+  $('filmPc').replaceChildren(...righe);
+}
+function apriDalPc(x) {
+  salva({ aperti: [...new Set([...(mem.aperti || []), x.n])] });
+  if (st.film && st.film.url === linkPc(x) && pronto) { scelgo = false; elencoPc(); return disegna(); }   // e' gia' in sala: resta dov'era
+  fileMio = null; arrivo = null; suDisco = false; inviato = 0; invio++; rifiutato = '';
+  cambia({ film: { tipo: 'link', url: linkPc(x), nome: x.t }, play: false, pos: 0 }); carica();
+}
+$('altriModi').onclick = () => { altriModi = !altriModi; disegna(); };
+if (capo) { preparaCodice().catch(() => {}); elencoPc(); setInterval(() => { if (!$('sala').hidden && document.visibilityState === 'visible' && !st.play) leggiDalPc(); }, 20000); }
+document.addEventListener('visibilitychange', () => { if (capo && document.visibilityState === 'visible') leggiDalPc(); });
+
 $('chiave').value = mem.chiave || '';
 const eDrive = (t) => /drive\.google\.com|docs\.google\.com|drive\.usercontent/.test(t);
 $('link').addEventListener('input', () => {   // le voci di Google compaiono solo con un link di Google
@@ -683,18 +750,24 @@ function disegna() {
   const f = st.film, serve = !pronto || scelgo;
   const inArrivo = !!arrivo && !scelgo, negato = !!f && f.tipo === 'drive' && rifiutato === f.firma && !fileMio;
   $('cambiaFilm').hidden = !capo || (serve && !inArrivo);
+  $('cambiaFilm').textContent = 'Cambia film' + (daGuardare() ? ' (' + (daGuardare() === 1 ? '1 nuovo' : daGuardare() + ' nuovi') + ')' : '');
   $('elimina').hidden = !(f && pronto && suDisco);
   $('riprovaDrive').hidden = !negato; $('daAltro').hidden = !negato || capo || !altro.pronto; $('daAltro').textContent = 'Fattelo mandare da ' + nomeAltro();
   if (!arrivo && !(capo && spedisco && altro.qui && !altro.pronto && inviato > 0 && inviato < 1)) $('passaggio').hidden = true;
   $('scegli').hidden = !serve;
   $('daDrive').hidden = !capo || inArrivo;
   $('daFile').hidden = capo ? inArrivo : !(f && f.tipo !== 'link');
+  const pc = capo && !inArrivo, scelta = pc && !!dalPc && dalPc.length > 0 && !negato && !(f && f.tipo !== 'link' && !fileMio && !scelgo);   // c'e' l'elenco: gli altri modi stanno dietro un tasto
+  $('daPc').hidden = !pc; $('altriModi').hidden = !scelta;
+  $('altriModi').textContent = altriModi ? 'Nascondi gli altri modi' : 'Altri modi per aprire un film';
+  $('codicePc').hidden = !codicePc || (dalPc ? !(altriModi && scelta) && dalPc.length > 0 : false);
+  if (scelta && !altriModi) $('daDrive').hidden = $('daFile').hidden = true;
   if (serve) {
     const rotto = f && !scelgo && !$('erroreFilm').hidden, suo = f && f.tipo !== 'link' && !fileMio;
     $('titoloScelta').textContent = scelgo ? 'Che film guardiamo?' : negato && rotto ? 'Google Drive non dà il film' : rotto ? 'Il film non si apre' : suo ? (capo && f.tipo === 'file' ? 'Scegli di nuovo il film' : rifiutato === f.firma ? 'Manca il film su questo telefono' : 'Il film sta arrivando') : f ? 'Carico il film…' : capo ? 'Che film guardiamo?' : altro.qui ? nomeAltro() + ' sta scegliendo il film' : 'Aspetto ' + (altro.nome || 'chi ti ha invitato');
     $('notaScelta').textContent = suo ? '«' + f.nome + '»' : '';
     $('notaFile').hidden = !capo;
-    $('prendiFile').className = capo ? 'pieno' : 'vuoto';
+    $('prendiFile').className = capo && !scelta ? 'pieno' : 'vuoto';
     $('prendiFile').textContent = capo ? 'Scegli il film dal telefono' : 'Ce l\'ho già: lo scelgo io';
   }
   const chi = $('altro');
