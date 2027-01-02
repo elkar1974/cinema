@@ -799,15 +799,15 @@ function disegna() {
   if (scelta && !altriModi) $('daDrive').hidden = $('daFile').hidden = true;
   if (serve) {
     const rotto = f && !scelgo && !$('erroreFilm').hidden, suo = f && f.tipo !== 'link' && !fileMio;
-    $('titoloScelta').textContent = scelgo ? 'Che film guardiamo?' : negato && rotto ? 'Google Drive non dà il film' : rotto ? 'Il film non si apre' : suo ? (capo && f.tipo === 'file' ? 'Scegli di nuovo il film' : rifiutato === f.firma ? 'Manca il film su questo telefono' : 'Il film sta arrivando') : f ? 'Carico il film…' : capo ? 'Che film guardiamo?' : altro.qui ? nomeAltro() + ' sta scegliendo il film' : 'Aspetto ' + (altro.nome || 'chi ti ha invitato');
-    $('notaScelta').textContent = suo ? '«' + f.nome + '»' : !capo && !altro.qui ? 'Ogni invito vale fino alle 6 del mattino. Se il tuo è di un altro giorno, fattene mandare uno nuovo.' : '';
+    $('titoloScelta').textContent = scelgo ? 'Che film guardiamo?' : negato && rotto ? 'Google Drive non dà il film' : rotto ? 'Il film non si apre' : suo ? (capo && f.tipo === 'file' ? 'Scegli di nuovo il film' : rifiutato === f.firma ? 'Manca il film su questo telefono' : 'Il film sta arrivando') : f ? 'Carico il film…' : capo ? 'Che film guardiamo?' : altro.qui ? nomeAltro() + ' sta scegliendo il film' : fuori ? 'Non riesco a collegarmi' : blocco ? 'Vi siete trovati, ma la rete blocca' : 'Aspetto ' + (altro.nome || 'chi ti ha invitato');
+    $('notaScelta').textContent = suo ? '«' + f.nome + '»' : !capo && !altro.qui ? fuori || blocco ? CAMBIARETE : 'Ogni invito vale fino alle 6 del mattino. Se il tuo è di un altro giorno, fattene mandare uno nuovo.' : '';
     $('notaFile').hidden = !capo;
     $('prendiFile').className = capo && !scelta ? 'pieno' : 'vuoto';
     $('prendiFile').textContent = capo ? 'Scegli il film dal telefono' : 'Ce l\'ho già: lo scelgo io';
   }
   const chi = $('altro');
   chi.classList.toggle('qui', altro.qui && !buco);
-  chi.querySelector('span').textContent = altro.qui ? nomeAltro() + (buco ? ' (mi ricollego…)' : (altro.pronto || !f ? '' : inviato > 0 && inviato < 1 ? ' (film al ' + Math.floor(inviato * 100) + '%)' : ' (film non pronto)') + (altroZitto ? ' (muto)' : altro.mic ? '' : ' (microfono spento)')) : 'Sei solo in sala';
+  chi.querySelector('span').textContent = altro.qui ? nomeAltro() + (buco ? ' (mi ricollego…)' : (altro.pronto || !f ? '' : inviato > 0 && inviato < 1 ? ' (film al ' + Math.floor(inviato * 100) + '%)' : ' (film non pronto)') + (altroZitto ? ' (muto)' : altro.mic ? '' : ' (microfono spento)')) : fuori ? 'Non sei collegato' : blocco ? 'La rete vi blocca' : 'Sei solo in sala';
   $('invita').hidden = altro.qui || !capo;
   $('svuotaChat').hidden = !capo || !(mem.chat || []).length;
   $('barra').disabled = !capo;
@@ -907,11 +907,35 @@ const idPosto = (p) => 'cinema-' + codice + '-' + p;
 const RETE = window.CINEMA_PROVA || {};
 const manda = (m) => { if (filo && filo.open) try { filo.send(m); } catch (e) {} };
 
+/* Gli altri ci trovano solo se il centralino sa che ci siamo. Se il telefono dorme o cambia rete il centralino puo' dimenticarci
+   senza che qui si veda niente: chi comanda resta "in sala" e l'altro lo aspetta per sempre. Quindi, finche' siamo soli, ogni tanto ci si ripresenta. */
+const CAMBIARETE = 'Chi è sul Wi-Fi di un hotel o di un locale provi a staccarlo e a usare i dati del telefono. La sala riprova da sola.';
+const RIPRESENTA = 30000;
+let presentato = 0, perduto = 0, fuori = false, blocco = false, risposto = false;   // perduto: da quando il centralino non risponde; risposto: il centralino ha detto che l'altro non c'e'
+const inCorso = () => !!filo && (filo.open || Date.now() - filo.nato < 18000);   // parliamo gia', o ci stiamo collegando adesso
+function ripresentati() {
+  if (!peer || peer.destroyed || (filo && filo.open)) return;
+  presentato = Date.now();
+  if (!peer.disconnected) peer.disconnect();
+  peer.reconnect();
+}
+function controllaCentralino() {
+  if (!peer || peer.destroyed || document.visibilityState !== 'visible') return;
+  const ora = Date.now();
+  if (peer.open) perduto = 0; else if (!perduto) perduto = ora;
+  const f = !!perduto && ora - perduto > 9000 && !(filo && filo.open);
+  if (f !== fuori) { fuori = f; if (f) riga('Questa rete non mi fa collegare. ' + CAMBIARETE); disegna(); }
+  if (!inCorso() && ora - presentato > (peer.open ? RIPRESENTA : 12000)) ripresentati();
+}
+setInterval(controllaCentralino, 3000);
+addEventListener('online', () => { if (!inCorso()) ripresentati(); });
+
 function prendiPosto(ordine) {
-  const p = ordine[0];
+  const p = ordine[0]; presentato = Date.now(); perduto = 0;
   peer = new Peer(idPosto(p), { token: mem.gettone, config: { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] }, ...RETE });
   const questo = peer;
   peer.on('open', () => {
+    perduto = 0; if (fuori) { fuori = false; disegna(); }
     if (posto) return;
     posto = p;
     if (p === 'b') { if (capo) { capo = false; st = { ...st, film: null }; carica(); riga('I comandi li ha già un altro telefono: qui sei entrato come ospite.'); } collega(); }
@@ -919,14 +943,14 @@ function prendiPosto(ordine) {
   });
   peer.on('connection', (c) => { if (c.peer === idPosto(posto === 'a' ? 'b' : 'a')) apri(c); else c.on('open', () => c.close()); });
   peer.on('call', (c) => { if (c.peer !== idPosto(posto === 'a' ? 'b' : 'a')) return; c.answer(mio || tracciaMuta()); ascolta(c); });
-  peer.on('disconnected', () => setTimeout(() => { if (questo === peer && !peer.destroyed && peer.disconnected) peer.reconnect(); }, 2000));
+  peer.on('disconnected', () => setTimeout(() => { if (questo === peer && !peer.destroyed && peer.disconnected) { presentato = Date.now(); peer.reconnect(); } }, 2000));
   peer.on('error', (e) => {
     if (e.type === 'unavailable-id' && !posto) {
       peer.destroy();
       if (ordine.length > 1) return prendiPosto(ordine.slice(1));
       cartello('La sala è al completo: siete già in due.'); setTimeout(() => prendiPosto(capo ? ['a', 'b'] : ['b']), 8000); return;
     }
-    if (e.type === 'peer-unavailable') { if (posto === 'b') { clearTimeout(riprova); riprova = setTimeout(collega, 4000); } return; }
+    if (e.type === 'peer-unavailable') { if (posto === 'b') { risposto = true; if (blocco) { blocco = false; disegna(); } clearTimeout(riprova); riprova = setTimeout(collega, 4000); } return; }
     if (e.type === 'browser-incompatible') return riga('Questo browser non può collegarsi: usa Safari su iPhone o Chrome su Android.');
   });
 }
@@ -934,19 +958,23 @@ function prendiPosto(ordine) {
 function collega() {
   clearTimeout(riprova);
   if (posto !== 'b') return;
-  if (!(filo && filo.open) && peer.open) { if (filo) filo.close(); apri(peer.connect(idPosto('a'), { reliable: true, serialization: 'json' })); }
+  if (filo && !filo.open && peer.open && !risposto && !(filo.peerConnection && filo.peerConnection.remoteDescription) && !blocco) {   // nemmeno un "non c'e'": e' questo telefono che il centralino non sente piu'
+    filo.close(); filo = null; ripresentati(); riprova = setTimeout(collega, 3000); return; }
+  if (!(filo && filo.open) && peer.open) { risposto = false; if (filo) filo.close(); apri(peer.connect(idPosto('a'), { reliable: true, serialization: 'json' })); }
   riprova = setTimeout(collega, peer.open ? 20000 : 3000);   // su una rete lenta il collegamento ha bisogno di tempo
 }
 let avvisatoRete = 0;
 function avvisaRete() {
+  if (!blocco) { blocco = true; disegna(); }
   if (Date.now() - avvisatoRete < 60000) return;
   avvisatoRete = Date.now();
-  riga('Vi siete trovati, ma la rete blocca il collegamento diretto. Mettetevi tutti e due sul Wi-Fi e riaprite la stanza.');
+  riga('Vi siete trovati, ma una delle due reti blocca il collegamento. ' + CAMBIARETE);
 }
 function apri(c) {
   if (filo && filo !== c) { const vecchio = filo; filo = null; vecchio.close(); }
-  filo = c; aspettaRitorno();
+  filo = c; c.nato = Date.now(); aspettaRitorno();
   const via = () => {
+    blocco = false;
     apriCanale(c); invio++;
     ultimo = Date.now(); ritardoMin = Infinity;
     for (let i = 0; i < 6; i++) setTimeout(() => manda({ k: 'ping', t: Date.now() }), i * 250);
@@ -956,6 +984,7 @@ function apri(c) {
   };
   if (c.open) via(); else c.on('open', via);
   setTimeout(() => { if (filo === c && !c.open && c.peerConnection && c.peerConnection.remoteDescription) avvisaRete(); }, 14000);
+  c.on('iceStateChanged', (s) => { if (s === 'failed' && filo === c && !c.open) { avvisaRete(); if (posto === 'b') { clearTimeout(riprova); riprova = setTimeout(collega, 2000); } } });
   c.on('data', (m) => { if (filo === c) arriva(m); });
   c.on('close', () => { if (filo === c) perso(); });
 }
@@ -1025,7 +1054,7 @@ document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState === 'hidden') { if (capo && TELEFONO && st.play) cambia({ play: false, pos: bersaglio(), perche: 'assente' }); return; }
   ultimo = Date.now(); tieniAcceso();
   if (mio && mio.getAudioTracks()[0].readyState === 'ended' && micAcceso) { await prendiMicrofono(); disegna(); }
-  if (peer && peer.disconnected && !peer.destroyed) peer.reconnect();
+  if (!inCorso()) ripresentati(); else if (peer && peer.disconnected && !peer.destroyed) peer.reconnect();
   voce.play().catch(() => {}); applica();
 });
 addEventListener('pagehide', () => { if (capo && pronto && st.film) salva({ pos: bersaglio() }); manda({ k: 'addio' }); });
